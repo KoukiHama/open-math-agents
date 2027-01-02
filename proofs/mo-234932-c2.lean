@@ -1,427 +1,166 @@
 import OMAStatements.S_mo_234932_c2
 import Mathlib
 
-open OMA.S_mo_234932_c2
-
 namespace CE
+open OMA.S_mo_234932_c2
 
 def ρ : ℕ → ℕ
   | 0 => 0
   | k + 1 => if ρ k ≤ 2 * k then (k + 1) ^ 2 else ρ k + 1
 
 lemma ρ_lt (k : ℕ) : ρ k < ρ (k + 1) := by
-  show ρ k < (if ρ k ≤ 2 * k then (k + 1) ^ 2 else ρ k + 1)
-  split_ifs with h
+  rw [ρ]
+  split_ifs
   · nlinarith
   · omega
 
-lemma ρ_trig {k : ℕ} (h : ρ k ≤ 2 * k) : ρ (k + 1) = (k + 1) ^ 2 := by
-  show (if ρ k ≤ 2 * k then (k + 1) ^ 2 else ρ k + 1) = _
-  rw [if_pos h]
-
 lemma trigger (N : ℕ) : ∃ k ≥ N, ρ k ≤ 2 * k := by
-  by_contra hc
-  push_neg at hc
-  have key : ∀ j, ρ (N + j) = ρ N + j := by
-    intro j
+  by_contra! hc
+  have key : ∀ j, ρ (N + j) = ρ N + j := fun j => by
     induction j with
     | zero => rfl
-    | succ j ih =>
-      have h1 := hc (N + j) (by omega)
-      show (if ρ (N + j) ≤ 2 * (N + j) then (N + j + 1) ^ 2 else ρ (N + j) + 1) = _
-      rw [if_neg (by omega), ih]; ring
+    | succ j ih => exact (if_neg (hc (N + j) (by omega)).not_ge).trans (congrArg (· + 1) ih)
   have := hc (N + ρ N) (by omega)
   rw [key] at this
   omega
 
-noncomputable def π (k : ℕ) : ℝ := (1 / 2 : ℝ) ^ ρ k
-noncomputable def w (k : ℕ) : ℝ := (1 / 2 : ℝ) ^ (ρ (k + 1) - ρ k)
+noncomputable def π (k : ℕ) : ℂ := (1 / 2) ^ ρ k
+noncomputable def w (k : ℕ) : ℂ := (1 / 2) ^ (ρ (k + 1) - ρ k)
+noncomputable def c : ℕ → ℂ := Function.extend (fun k => 2 ^ (k + 1)) w 0
 
-lemma w_nonneg (k : ℕ) : 0 ≤ w k := by unfold w; positivity
+lemma c_pow (k : ℕ) : c (2 ^ (k + 1)) = w k :=
+  Function.Injective.extend_apply (fun a b h => by
+    have := Nat.pow_right_injective le_rfl h; omega) _ _ _
 
-lemma w_le (k : ℕ) : w k ≤ 1 / 2 := by
-  unfold w
-  have : 1 ≤ ρ (k + 1) - ρ k := by have := ρ_lt k; omega
-  calc (1 / 2 : ℝ) ^ (ρ (k + 1) - ρ k) ≤ (1 / 2 : ℝ) ^ 1 :=
-        pow_le_pow_of_le_one (by norm_num) (by norm_num) this
-    _ = 1 / 2 := by norm_num
+lemma c_zero {i : ℕ} (h : ¬∃ k, 2 ^ (k + 1) = i) : c i = 0 := Function.extend_apply' _ _ _ h
 
-lemma π_mul_w (k : ℕ) : π k * w k = π (k + 1) := by
-  unfold π w
-  rw [← pow_add, Nat.add_sub_cancel' (le_of_lt (ρ_lt k))]
-
-lemma π_zero : π 0 = 1 := by simp [π, ρ]
-
-noncomputable def W (x : SeqSpace) : SeqSpace := fun i =>
-  if 2 ≤ i ∧ 2 ^ Nat.log 2 i = i then ((w (Nat.log 2 i - 1) : ℝ) : ℂ) * x (i / 2) else 0
-
-lemma W_pow (x : SeqSpace) (k : ℕ) : W x (2 ^ (k + 1)) = (w k : ℂ) * x (2 ^ k) := by
-  have h1 : Nat.log 2 (2 ^ (k + 1)) = k + 1 := Nat.log_pow (by norm_num) _
-  have h2 : 2 ^ (k + 1) / 2 = 2 ^ k := by rw [pow_succ]; simp
-  have h3 : 2 ≤ 2 ^ (k + 1) := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  unfold W
-  rw [if_pos ⟨h3, by rw [h1]⟩, h1, h2]
-  simp
-
-lemma W_other (x : SeqSpace) (i : ℕ) (h : ∀ k, i ≠ 2 ^ (k + 1)) : W x i = 0 := by
-  unfold W
-  rw [if_neg]
-  rintro ⟨h2, hp⟩
-  by_cases h0 : Nat.log 2 i = 0
-  · rw [h0] at hp; simp at hp; omega
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h0
-    exact h k (by rw [← hp, hk])
-
-lemma W_cases (x : SeqSpace) (i : ℕ) :
-    W x i = 0 ∨ ∃ k, i = 2 ^ (k + 1) ∧ W x i = (w k : ℂ) * x (2 ^ k) := by
-  by_cases h : ∃ k, i = 2 ^ (k + 1)
+lemma c_le (i : ℕ) : ‖c i‖ ≤ 1 / 2 := by
+  by_cases h : ∃ k, 2 ^ (k + 1) = i
   · obtain ⟨k, rfl⟩ := h
-    exact Or.inr ⟨k, rfl, W_pow x k⟩
-  · push_neg at h
-    exact Or.inl (W_other x i h)
+    rw [c_pow, w, norm_pow]
+    exact (pow_le_of_le_one (norm_nonneg _) (by norm_num) (by have := ρ_lt k; omega)).trans (by norm_num)
+  · simp [c_zero h]
 
-lemma W_add (x y : SeqSpace) : W (x + y) = W x + W y := by
-  funext i; simp only [W, Pi.add_apply]; split_ifs <;> ring
-
-lemma W_smul (a : ℂ) (x : SeqSpace) : W (a • x) = a • W x := by
-  funext i; simp only [W, Pi.smul_apply, smul_eq_mul]; split_ifs <;> ring
+noncomputable def W (x : SeqSpace) : SeqSpace := fun i => c i * x (i / 2)
 
 noncomputable def T (x : SeqSpace) : SeqSpace := x - W x
 
-lemma norm_w (k : ℕ) : ‖((w k : ℝ) : ℂ)‖ = w k := by
-  rw [Complex.norm_real, Real.norm_of_nonneg (w_nonneg k)]
+lemma W_le (x : SeqSpace) (i : ℕ) : ‖W x i‖ ≤ ‖x (i / 2)‖ / 2 :=
+  (norm_mul_le _ _).trans ((mul_le_mul_of_nonneg_right (c_le i) (norm_nonneg _)).trans_eq (by ring))
 
-lemma W_norm_le (x : SeqSpace) (i : ℕ) : ‖W x i‖ ≤ (1 / 2) * ‖x (i / 2)‖ := by
-  rcases W_cases x i with h | ⟨k, rfl, h⟩
-  · rw [h, norm_zero]; positivity
-  · rw [h, norm_mul, norm_w]
-    have h2 : 2 ^ (k + 1) / 2 = 2 ^ k := by rw [pow_succ]; simp
-    rw [h2]
-    exact mul_le_mul_of_nonneg_right (w_le k) (norm_nonneg _)
-
-lemma T_norm_le (x : SeqSpace) (i : ℕ) : ‖T x i‖ ≤ ‖x i‖ + ‖W x i‖ := by
-  simp only [T, Pi.sub_apply]; exact norm_sub_le _ _
-
-lemma contRapid : ContinuousOnRapid T := by
-  intro p
-  refine ⟨2 * p, 2, by norm_num, ?_⟩
-  intro x _ C hC hx j
-  have h1 : ((j : ℝ) + 1) ^ p * ‖x j‖ ≤ C := by
-    have hp : ((j : ℝ) + 1) ^ p ≤ ((j : ℝ) + 1) ^ (2 * p) :=
-      pow_le_pow_right₀ (by linarith [(Nat.cast_nonneg j : (0:ℝ) ≤ j)]) (by omega)
-    calc ((j : ℝ) + 1) ^ p * ‖x j‖ ≤ ((j : ℝ) + 1) ^ (2 * p) * ‖x j‖ :=
-          mul_le_mul_of_nonneg_right hp (norm_nonneg _)
-      _ ≤ C := hx j
+lemma contRapid : ContinuousOnRapid T := fun p => ⟨2 * p, 2, two_pos, fun x _ C hC hx j => by
+  have h1 : ((j : ℝ) + 1) ^ p * ‖x j‖ ≤ C := (mul_le_mul_of_nonneg_right
+    (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by omega)) (norm_nonneg _)).trans (hx j)
   have h2 : ((j : ℝ) + 1) ^ p * ‖W x j‖ ≤ C := by
-    rcases W_cases x j with h | ⟨k, rfl, h⟩
-    · rw [h, norm_zero, mul_zero]; exact hC
-    · rw [h, norm_mul, norm_w]
-      have hk := hx (2 ^ k)
-      push_cast at hk ⊢
-      have hb : (2 : ℝ) ^ (k + 1) + 1 ≤ ((2 : ℝ) ^ k + 1) ^ 2 := by
-        have : (1 : ℝ) ≤ 2 ^ k := one_le_pow₀ (by norm_num)
-        rw [pow_succ]; nlinarith
-      have hb' : ((2 : ℝ) ^ (k + 1) + 1) ^ p ≤ ((2 : ℝ) ^ k + 1) ^ (2 * p) := by
-        rw [pow_mul]; exact pow_le_pow_left₀ (by positivity) hb p
-      have hw := w_le k
-      have hw0 := w_nonneg k
-      calc ((2 : ℝ) ^ (k + 1) + 1) ^ p * (w k * ‖x (2 ^ k)‖)
-          ≤ ((2 : ℝ) ^ (k + 1) + 1) ^ p * ‖x (2 ^ k)‖ := by
-            apply mul_le_mul_of_nonneg_left _ (by positivity)
-            nlinarith [norm_nonneg (x (2 ^ k))]
-        _ ≤ ((2 : ℝ) ^ k + 1) ^ (2 * p) * ‖x (2 ^ k)‖ :=
-            mul_le_mul_of_nonneg_right hb' (norm_nonneg _)
-        _ ≤ C := hk
-  calc ((j : ℝ) + 1) ^ p * ‖T x j‖ ≤ ((j : ℝ) + 1) ^ p * (‖x j‖ + ‖W x j‖) :=
-        mul_le_mul_of_nonneg_left (T_norm_le x j) (by positivity)
-    _ ≤ 2 * C := by nlinarith
+    rcases eq_or_ne j 1 with rfl | hj
+    · simp [W, c_zero, hC]
+    refine (mul_le_mul ?_ ((W_le x j).trans (half_le_self (norm_nonneg _))) (norm_nonneg _)
+      (by positivity)).trans (hx (j / 2))
+    rw [pow_mul]
+    gcongr
+    exact_mod_cast show j + 1 ≤ (j / 2 + 1) ^ 2 by
+      nlinarith [Nat.le_self_pow two_ne_zero (j / 2), show j ≤ 3 * (j / 2) by omega]
+  exact (mul_le_mul_of_nonneg_left (norm_sub_le _ _) (by positivity)).trans (by linarith)⟩
 
-lemma contDual : ContinuousOnDual T := by
-  intro p
-  refine ⟨p, 2, by norm_num, ?_⟩
-  intro x C hC hx j
-  have h2 : ‖W x j‖ ≤ C * ((j : ℝ) + 1) ^ p := by
-    rcases W_cases x j with h | ⟨k, rfl, h⟩
-    · rw [h, norm_zero]; positivity
-    · rw [h, norm_mul, norm_w]
-      have hk := hx (2 ^ k)
-      push_cast at hk ⊢
-      have hb : ((2 : ℝ) ^ k + 1) ^ p ≤ ((2 : ℝ) ^ (k + 1) + 1) ^ p := by
-        apply pow_le_pow_left₀ (by positivity)
-        have : (2 : ℝ) ^ k ≤ 2 ^ (k + 1) := pow_le_pow_right₀ (by norm_num) (by omega)
-        linarith
-      have hw := w_le k
-      have hw0 := w_nonneg k
-      calc w k * ‖x (2 ^ k)‖ ≤ ‖x (2 ^ k)‖ := by nlinarith [norm_nonneg (x (2 ^ k))]
-        _ ≤ C * ((2 : ℝ) ^ k + 1) ^ p := hk
-        _ ≤ C * ((2 : ℝ) ^ (k + 1) + 1) ^ p := mul_le_mul_of_nonneg_left hb hC
-  calc ‖T x j‖ ≤ ‖x j‖ + ‖W x j‖ := T_norm_le x j
-    _ ≤ 2 * C * ((j : ℝ) + 1) ^ p := by have := hx j; linarith
+lemma contDual : ContinuousOnDual T := fun p => ⟨p, 2, two_pos, fun x C hC hx j => by
+  have h : ‖W x j‖ ≤ C * ((j : ℝ) + 1) ^ p :=
+    ((W_le x j).trans (half_le_self (norm_nonneg _))).trans
+      ((hx (j / 2)).trans (by gcongr; exact Nat.div_le_self _ _))
+  exact (norm_sub_le _ _).trans (by linarith [hx j])⟩
 
-lemma linT : LinearOnDual T := by
-  refine ⟨fun x y _ _ => ?_, fun a x _ => ?_⟩
-  · simp only [T, W_add]; abel
-  · simp only [T, W_smul, smul_sub]
-
-lemma sum_div2 (f : ℕ → ℝ) (N : ℕ) :
-    ∑ i ∈ Finset.range (2 * N), f (i / 2) = 2 * ∑ j ∈ Finset.range N, f j := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [show 2 * (N + 1) = 2 * N + 1 + 1 by ring, Finset.sum_range_succ, Finset.sum_range_succ,
-      ih, Finset.sum_range_succ]
-    have h1 : (2 * N + 1) / 2 = N := by omega
-    have h2 : 2 * N / 2 = N := by omega
-    rw [h1, h2]; ring
+lemma linT : LinearOnDual T :=
+  ⟨fun x y _ _ => funext fun i => by simp [T, W]; ring,
+    fun a x _ => funext fun i => by simp [T, W]; ring⟩
 
 lemma W_sq_sum (x : HilbertSeq) (s : Finset ℕ) :
-    ∑ i ∈ s, ‖W (⇑x) i‖ ^ 2 ≤ (1 / 2) * ‖x‖ ^ 2 := by
-  set N := s.sup id + 1
-  have hs : s ⊆ Finset.range (2 * N) := by
-    intro i hi
-    have : i ≤ s.sup id := Finset.le_sup (f := id) hi
-    simp only [Finset.mem_range]; omega
-  have hx : ∑ j ∈ Finset.range N, ‖x j‖ ^ 2 ≤ ‖x‖ ^ 2 := by
-    have := lp.sum_rpow_le_norm_rpow (p := 2) (by norm_num) x (Finset.range N)
-    simpa [Real.rpow_two] using this
-  calc ∑ i ∈ s, ‖W (⇑x) i‖ ^ 2 ≤ ∑ i ∈ Finset.range (2 * N), ‖W (⇑x) i‖ ^ 2 :=
-        Finset.sum_le_sum_of_subset_of_nonneg hs (fun _ _ _ => by positivity)
-    _ ≤ ∑ i ∈ Finset.range (2 * N), (1 / 4) * ‖x (i / 2)‖ ^ 2 := by
-        apply Finset.sum_le_sum
-        intro i _
-        have := W_norm_le (⇑x) i
-        have h0 := norm_nonneg (W (⇑x) i)
-        nlinarith
-    _ = (1 / 2) * ∑ j ∈ Finset.range N, ‖x j‖ ^ 2 := by
-        rw [sum_div2 (fun j => (1 / 4) * ‖x j‖ ^ 2) N, ← Finset.mul_sum]; ring
-    _ ≤ (1 / 2) * ‖x‖ ^ 2 := by linarith
-
-lemma memW (x : HilbertSeq) : Memℓp (W ⇑x) 2 := by
-  apply memℓp_gen' (C := (1 / 2) * ‖x‖ ^ 2)
-  intro s
-  simpa [Real.rpow_two] using W_sq_sum x s
-
-noncomputable def Wl (x : HilbertSeq) : HilbertSeq := ⟨W ⇑x, memW x⟩
-
-lemma Wl_coe (x : HilbertSeq) : ⇑(Wl x) = W ⇑x := rfl
-
-lemma Wl_norm (x : HilbertSeq) : ‖Wl x‖ ≤ (3 / 4) * ‖x‖ := by
-  apply lp.norm_le_of_forall_sum_le (p := 2) (by norm_num) (by positivity)
-  intro s
-  have := W_sq_sum x s
-  have h0 : 0 ≤ ‖x‖ ^ 2 := by positivity
-  rw [Wl_coe]
+    ∑ i ∈ s, ‖W x i‖ ^ (2 : ENNReal).toReal ≤ (3 / 4 * ‖x‖) ^ (2 : ENNReal).toReal := by
+  have h : HasSum (fun k => ‖x k‖ ^ 2) (‖x‖ ^ 2) := by
+    simpa using lp.hasSum_norm (p := 2) (by norm_num) x
+  have h2 := sum_le_hasSum s (fun _ _ => by positivity)
+    (HasSum.even_add_odd (f := fun i => ‖x (i / 2)‖ ^ 2) (by simpa using h)
+      (by simpa [Nat.mul_add_div] using h))
   simp only [ENNReal.toReal_ofNat, Real.rpow_two]
-  nlinarith
+  refine (Finset.sum_le_sum fun i _ => pow_le_pow_left₀ (norm_nonneg _) (W_le x i) 2).trans ?_
+  simp only [div_pow, ← Finset.sum_div]
+  nlinarith [sq_nonneg ‖x‖]
 
-noncomputable def Wlin : HilbertSeq →ₗ[ℂ] HilbertSeq where
-  toFun := Wl
-  map_add' x y := by
-    apply lp.ext
-    rw [Wl_coe, lp.coeFn_add, lp.coeFn_add, W_add]; rfl
-  map_smul' a x := by
-    apply lp.ext
-    rw [Wl_coe, lp.coeFn_smul, lp.coeFn_smul, W_smul]; rfl
+noncomputable def Wop : HilbertSeq →L[ℂ] HilbertSeq :=
+  LinearMap.mkContinuous
+    { toFun := fun x => ⟨W x, memℓp_gen' (W_sq_sum x)⟩
+      map_add' := fun x y => lp.ext (funext fun i => mul_add _ _ _)
+      map_smul' := fun a x => lp.ext (funext fun i => mul_left_comm _ _ _) }
+    (3 / 4) fun x => lp.norm_le_of_forall_sum_le (by norm_num) (by positivity) (W_sq_sum x)
 
-noncomputable def Wop : HilbertSeq →L[ℂ] HilbertSeq := Wlin.mkContinuous (3 / 4) Wl_norm
+lemma isoT : IsoOnHilbert T :=
+  ⟨1 - Wop, isUnit_one_sub_of_norm_lt_one
+    ((LinearMap.mkContinuous_norm_le _ (by norm_num) _).trans_lt (by norm_num)), fun _ => rfl⟩
 
-lemma Wop_norm : ‖Wop‖ < 1 := by
-  have : ‖Wop‖ ≤ 3 / 4 := LinearMap.mkContinuous_norm_le _ (by norm_num) _
-  linarith
+lemma S_at (a : SeqSpace) (m i : ℕ) : (∑ j ∈ Finset.range m, a j • T (e j)) i =
+    (if i < m then a i else 0) - c i * (if i / 2 < m then a (i / 2) else 0) := by
+  simp [T, W, e, mul_sub, mul_comm]
 
-lemma isoT : IsoOnHilbert T := by
-  refine ⟨1 - Wop, ?_, ?_⟩
-  · have := (Units.oneSub Wop Wop_norm).isUnit
-    rwa [Units.val_oneSub] at this
-  · intro x
-    funext i
-    simp only [T, Pi.sub_apply, ContinuousLinearMap.sub_apply, ContinuousLinearMap.one_apply,
-      lp.coeFn_sub]
-    rfl
-
-lemma e_apply (j i : ℕ) : e j i = if i = j then 1 else 0 := rfl
-
-lemma W_e_pow (k : ℕ) : W (e (2 ^ k)) = ((w k : ℝ) : ℂ) • e (2 ^ (k + 1)) := by
-  funext i
-  by_cases h : ∃ m, i = 2 ^ (m + 1)
+lemma T_e (k : ℕ) : T (e (2 ^ k)) = e (2 ^ k) - w k • e (2 ^ (k + 1)) := by
+  refine congrArg (e (2 ^ k) - ·) (funext fun i => ?_)
+  by_cases h : ∃ m, 2 ^ (m + 1) = i
   · obtain ⟨m, rfl⟩ := h
-    rw [W_pow, Pi.smul_apply, e_apply, e_apply, smul_eq_mul]
-    by_cases hmk : m = k
-    · subst hmk; simp
-    · have h1 : 2 ^ m ≠ 2 ^ k := fun h => hmk (Nat.pow_right_injective le_rfl h)
-      have h2 : 2 ^ (m + 1) ≠ 2 ^ (k + 1) := fun h => hmk (by
-        have := Nat.pow_right_injective le_rfl h; omega)
-      simp [h1, h2]
-  · push_neg at h
-    rw [W_other _ _ h, Pi.smul_apply, e_apply, if_neg (h k)]; simp
-
-lemma T_e_pow (k : ℕ) : T (e (2 ^ k)) = e (2 ^ k) - ((w k : ℝ) : ℂ) • e (2 ^ (k + 1)) := by
-  rw [T, W_e_pow]
-
-lemma W_at_one (y : SeqSpace) : W y 1 = 0 := by
-  apply W_other
-  intro k h
-  have : 2 ≤ 2 ^ (k + 1) := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  omega
-
-lemma S_at_one (a : SeqSpace) (m : ℕ) :
-    (∑ j ∈ Finset.range m, a j • T (e j)) 1 = if 1 < m then a 1 else 0 := by
-  rw [Finset.sum_apply]
-  simp only [Pi.smul_apply, T, Pi.sub_apply, W_at_one, sub_zero, e_apply, smul_eq_mul,
-    mul_ite, mul_one, mul_zero]
-  rw [Finset.sum_ite_eq]
-  simp [Finset.mem_range]
-
-lemma S_at_pow (a : SeqSpace) (m k : ℕ) :
-    (∑ j ∈ Finset.range m, a j • T (e j)) (2 ^ (k + 1)) =
-      (if 2 ^ (k + 1) < m then a (2 ^ (k + 1)) else 0) -
-        (w k : ℂ) * (if 2 ^ k < m then a (2 ^ k) else 0) := by
-  rw [Finset.sum_apply]
-  simp only [Pi.smul_apply, T, Pi.sub_apply, W_pow, e_apply, smul_eq_mul, mul_sub]
-  rw [Finset.sum_sub_distrib]
-  simp only [mul_ite, mul_one, mul_zero]
-  rw [Finset.sum_ite_eq, Finset.sum_ite_eq]
-  simp only [Finset.mem_range]
-  split_ifs <;> ring
-
-lemma eq_of_small {z : ℂ} (h : ∀ ε : ℝ, 0 < ε → ‖z‖ ≤ ε) : z = 0 := by
-  by_contra hz
-  have hpos : 0 < ‖z‖ := norm_pos_iff.mpr hz
-  have := h (‖z‖ / 2) (by linarith)
-  linarith
-
-lemma two_pow_ne_one (k : ℕ) : 2 ^ (k + 1) ≠ 1 := by
-  have : 2 ≤ 2 ^ (k + 1) := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  omega
-
-lemma rapid_e1 : Rapid (e 1) := by
-  intro p
-  refine ⟨2 ^ p, fun j => ?_⟩
-  rw [e_apply]
-  split_ifs with h
-  · subst h; norm_num
-  · simp
-
-lemma span_approx (p : ℕ) (ε : ℝ) (hε : 0 < ε) :
-    ∃ n, ((2 : ℝ) ^ (n + 1) + 1) ^ p * π (n + 1) ≤ ε := by
-  obtain ⟨n0, hn0⟩ := exists_pow_lt_of_lt_one hε (by norm_num : (1 / 2 : ℝ) < 1)
-  obtain ⟨k, hk, hρ⟩ := trigger (p + n0 + 1)
-  refine ⟨k, ?_⟩
-  unfold π
-  rw [ρ_trig hρ]
-  have hA : (k + 2) * p + n0 ≤ (k + 1) ^ 2 := by nlinarith
-  have hb : (2 : ℝ) ^ (k + 1) + 1 ≤ 2 ^ (k + 2) := by
-    have : (1 : ℝ) ≤ 2 ^ (k + 1) := one_le_pow₀ (by norm_num)
-    rw [pow_succ 2 (k + 1)]; linarith
-  have hb' : ((2 : ℝ) ^ (k + 1) + 1) ^ p ≤ 2 ^ ((k + 2) * p) := by
-    rw [pow_mul]; exact pow_le_pow_left₀ (by positivity) hb p
-  have hc : (1 / 2 : ℝ) ^ ((k + 1) ^ 2) ≤ (1 / 2 : ℝ) ^ ((k + 2) * p) * (1 / 2) ^ n0 := by
-    rw [← pow_add]; exact pow_le_pow_of_le_one (by norm_num) (by norm_num) hA
-  have hd : (2 : ℝ) ^ ((k + 2) * p) * (1 / 2 : ℝ) ^ ((k + 2) * p) = 1 := by
-    rw [← mul_pow]; norm_num
-  calc ((2 : ℝ) ^ (k + 1) + 1) ^ p * (1 / 2) ^ ((k + 1) ^ 2)
-      ≤ 2 ^ ((k + 2) * p) * ((1 / 2 : ℝ) ^ ((k + 2) * p) * (1 / 2) ^ n0) := by
-        apply mul_le_mul hb' hc (by positivity) (by positivity)
-    _ = (1 / 2) ^ n0 := by rw [← mul_assoc, hd, one_mul]
-    _ ≤ ε := le_of_lt hn0
+    rcases eq_or_ne m k with rfl | h <;> simp only [W, c_pow] <;> simp [e, pow_succ, *]
+  · simp [W, c_zero h, e, Ne.symm (not_exists.1 h k)]
 
 lemma e1_in_span : InClosedSpan (fun j => T (e j)) (e 1) := by
-  refine ⟨rapid_e1, fun p ε hε => ?_⟩
-  obtain ⟨n, hn⟩ := span_approx p ε hε
-  set f : ℕ → SeqSpace := fun k => ((π k : ℝ) : ℂ) • e (2 ^ k) with hf
-  refine ⟨∑ k ∈ Finset.range (n + 1), ((π k : ℝ) : ℂ) • T (e (2 ^ k)), ?_, ?_⟩
-  · apply Submodule.sum_mem
-    intro k _
-    exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨2 ^ k, rfl⟩)
-  · have hz : ∑ k ∈ Finset.range (n + 1), ((π k : ℝ) : ℂ) • T (e (2 ^ k)) =
-        f 0 - f (n + 1) := by
-      rw [← Finset.sum_range_sub']
-      apply Finset.sum_congr rfl
-      intro k _
-      rw [T_e_pow, smul_sub, smul_smul, ← Complex.ofReal_mul, π_mul_w]
-    rw [hz]
-    have hf0 : f 0 = e 1 := by simp [hf, π_zero]
-    rw [hf0, sub_sub_cancel]
-    intro j
-    simp only [hf, Pi.smul_apply, e_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
-    split_ifs with h
-    · subst h
-      rw [Complex.norm_real, Real.norm_of_nonneg (by unfold π; positivity)]
-      push_cast
-      exact hn
-    · simp; exact hε.le
+  refine ⟨fun p => ⟨2 ^ p, fun j => ?_⟩, fun p ε hε => ?_⟩
+  · by_cases h : j = 1 <;> simp [e, h]; norm_num
+  obtain ⟨n0, hn0⟩ := exists_pow_lt_of_lt_one hε one_half_lt_one
+  obtain ⟨n, hn, hρ⟩ := trigger (p + n0 + 1)
+  set f : ℕ → SeqSpace := fun k => π k • e (2 ^ k) with hf
+  refine ⟨∑ k ∈ Finset.range (n + 1), (f k - f (k + 1)), Submodule.sum_mem _ fun k _ => ?_, fun j => ?_⟩
+  · rw [show f k - f (k + 1) = π k • T (e (2 ^ k)) by
+      simp only [hf, T_e, smul_sub, smul_smul, π, w, pow_mul_pow_sub _ (ρ_lt k).le]]
+    exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨_, rfl⟩)
+  rw [Finset.sum_range_sub', show f 0 = e 1 by simp [hf, π, ρ], sub_sub_cancel]
+  by_cases h : j = 2 ^ (n + 1)
+  · subst h
+    have : ((2 : ℝ) ^ (n + 1) + 1) ^ p * (1 / 2) ^ ρ (n + 1) ≤ ε := by
+      rw [show ρ (n + 1) = (n + 1) ^ 2 from if_pos hρ]
+      calc _ ≤ ((2 : ℝ) ^ (n + 2)) ^ p * (1 / 2) ^ ((n + 2) * p + n0) := by
+            gcongr ?_ ^ p * ?_
+            · rw [pow_succ 2 (n + 1)]; linarith [one_le_pow₀ (M₀ := ℝ) (n := n + 1) one_le_two]
+            · exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by nlinarith)
+        _ = (1 / 2) ^ n0 := by rw [← pow_mul, pow_add (1 / 2 : ℝ), ← mul_assoc, ← mul_pow]; norm_num
+        _ ≤ ε := hn0.le
+    simpa [hf, e, π] using this
+  · simp [hf, e, h, hε.le]
 
 theorem disproof_aux : ¬ Basic (fun j => T (e j)) := by
   rintro ⟨_, hB⟩
   obtain ⟨a, ha, _⟩ := hB (e 1) e1_in_span
-  -- coefficient at 1
-  have ha1 : a 1 = 1 := by
-    have : 1 - a 1 = 0 := by
-      apply eq_of_small
-      intro ε hε
-      obtain ⟨N, hN⟩ := ha 0 ε hε
-      have := hN (max N 2) (le_max_left _ _) 1
-      rw [Pi.sub_apply, S_at_one, if_pos (by omega), e_apply, if_pos rfl] at this
-      simpa using this
-    linear_combination -this
-  have hstep : ∀ k, a (2 ^ (k + 1)) = (w k : ℂ) * a (2 ^ k) := by
-    intro k
-    have : -(a (2 ^ (k + 1)) - (w k : ℂ) * a (2 ^ k)) = 0 := by
-      apply eq_of_small
-      intro ε hε
-      obtain ⟨N, hN⟩ := ha 0 ε hε
-      have := hN (max N (2 ^ (k + 1) + 1)) (le_max_left _ _) (2 ^ (k + 1))
-      have hlt1 : 2 ^ (k + 1) < max N (2 ^ (k + 1) + 1) := by omega
-      have hlt2 : 2 ^ k < max N (2 ^ (k + 1) + 1) := by
-        have : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-        omega
-      rw [Pi.sub_apply, S_at_pow, if_pos hlt1, if_pos hlt2, e_apply,
-        if_neg (two_pow_ne_one k)] at this
-      simpa using this
-    linear_combination -this
-  have hcoef : ∀ k, a (2 ^ k) = ((π k : ℝ) : ℂ) := by
+  have hrec : ∀ i, a i = e 1 i + c i * a (i / 2) := by
+    intro i
+    refine (sub_eq_zero.1 (norm_le_zero_iff.1 (le_of_forall_pos_le_add fun ε hε => ?_))).symm
+    obtain ⟨N, hN⟩ := ha 0 ε hε
+    have := hN (max N (i + 1)) (le_max_left _ _) i
+    rw [Pi.sub_apply, S_at, if_pos (by omega), if_pos (by omega)] at this
+    simpa [sub_sub_eq_add_sub] using this
+  have hcoef : ∀ k, a (2 ^ k) = π k := by
     intro k
     induction k with
-    | zero => simp [ha1, π_zero]
-    | succ k ih => rw [hstep, ih, ← Complex.ofReal_mul, mul_comm, π_mul_w]
-  obtain ⟨N, hN⟩ := ha 2 (1 / 2) (by norm_num)
-  obtain ⟨k, hk, hρ⟩ := trigger (N + 1)
-  obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
-  have hm : N ≤ 2 ^ k' + 1 := by
-    have : k' < 2 ^ k' := Nat.lt_two_pow_self
-    omega
-  have := hN (2 ^ k' + 1) hm (2 ^ (k' + 1))
-  have hlt1 : ¬ 2 ^ (k' + 1) < 2 ^ k' + 1 := by
-    have : 1 ≤ 2 ^ k' := Nat.one_le_two_pow
-    rw [pow_succ]; omega
-  rw [Pi.sub_apply, S_at_pow, if_neg hlt1, if_pos (by omega), e_apply,
-    if_neg (two_pow_ne_one k'), hcoef, ← Complex.ofReal_mul, mul_comm (w k') (π k'),
-    π_mul_w] at this
-  simp only [zero_sub, sub_neg_eq_add, zero_add, Complex.norm_real] at this
-  rw [Real.norm_of_nonneg (by unfold π; positivity)] at this
-  push_cast at this
-  have hπ : (1 / 4 : ℝ) ^ (k' + 1) ≤ π (k' + 1) := by
-    unfold π
-    have : (1 / 4 : ℝ) ^ (k' + 1) = (1 / 2) ^ (2 * (k' + 1)) := by
-      rw [pow_mul]; norm_num
-    rw [this]
-    exact pow_le_pow_of_le_one (by norm_num) (by norm_num) hρ
-  have h4 : (4 : ℝ) ^ (k' + 1) ≤ ((2 : ℝ) ^ (k' + 1) + 1) ^ 2 := by
-    have : (4 : ℝ) ^ (k' + 1) = ((2 : ℝ) ^ (k' + 1)) ^ 2 := by
-      rw [← pow_mul, mul_comm, pow_mul]; norm_num
-    rw [this]
-    have : (0 : ℝ) ≤ 2 ^ (k' + 1) := by positivity
-    nlinarith
-  have h5 : (4 : ℝ) ^ (k' + 1) * (1 / 4) ^ (k' + 1) = 1 := by
-    rw [← mul_pow]; norm_num
-  have h6 : (0 : ℝ) ≤ (1 / 4) ^ (k' + 1) := by positivity
-  nlinarith [mul_le_mul h4 hπ h6 (by positivity)]
+    | zero => simp [hrec 1, c_zero, e, π, ρ]
+    | succ k ih =>
+      rw [hrec, c_pow, pow_succ, Nat.mul_div_cancel _ two_pos, ih, mul_comm (w k)]
+      simp [e]
+      exact pow_mul_pow_sub _ (ρ_lt k).le
+  obtain ⟨N, hN⟩ := ha 2 (1 / 2) one_half_pos
+  obtain ⟨k, hk, hρ⟩ := trigger N
+  have := hN (2 ^ k) (hk.trans k.lt_two_pow_self.le) (2 ^ k)
+  rw [Pi.sub_apply, S_at, if_neg (lt_irrefl _), if_pos (Nat.div_lt_self (by positivity) one_lt_two),
+    zero_sub, sub_neg_eq_add, ← hrec, hcoef, π, norm_pow] at this
+  have h : (1 : ℝ) ≤ (((2 ^ k : ℕ) : ℝ) + 1) ^ 2 * (1 / 2) ^ ρ k := calc
+    (1 : ℝ) = (2 ^ k) ^ 2 * (1 / 2) ^ (2 * k) := by rw [pow_mul', ← mul_pow, ← mul_pow]; norm_num
+    _ ≤ _ := by
+      gcongr ?_ ^ 2 * ?_
+      · push_cast; linarith
+      · exact pow_le_pow_of_le_one (by norm_num) (by norm_num) hρ
+  norm_num at this h
+  linarith
 
 end CE
 
