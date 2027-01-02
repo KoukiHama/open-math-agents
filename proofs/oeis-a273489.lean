@@ -89,16 +89,14 @@ lemma Φ'_comm (t X Y : ℕ) : Φ' t X Y = Φ' t Y X := by
   unfold Φ'
   rw [g_comm ((X + 1) / 2) ((Y + 1) / 2), g_comm (X / 2 + 1) (Y / 2 + 1),
     Nat.add_comm X Y, min_comm X Y, max_comm X Y]
-  split_ifs <;> first | rfl | (exfalso; omega) | (simp [or_comm]; done) | (simp_all; done) | skip
+  split_ifs <;> first | rfl | (exfalso; omega) | (simp [or_comm]; done)
 
 private lemma see_g1 (b : ℕ) : g 1 b = decide (b % 2 = 0) := by
-  obtain ⟨k, rfl | rfl⟩ : ∃ k, b = 2 * k ∨ b = 2 * k + 1 := ⟨b / 2, by omega⟩
-  · have h := g_oe 0 k
-    simp only [mul_zero, zero_add] at h
-    rw [h, g_zero, decide_eq_true (by omega)]
-  · have h := g_oo 0 k
-    simp only [mul_zero, zero_add] at h
-    rw [h, decide_eq_false (by omega)]
+  rcases Nat.even_or_odd' b with ⟨c, rfl | rfl⟩
+  · have h := g_oe 0 c
+    rw [g_zero] at h
+    rw [h]; exact (decide_eq_true (by omega)).symm
+  · rw [g_oo 0 c]; exact (decide_eq_false (by omega)).symm
 
 private lemma see_g1' (a : ℕ) : g a 1 = decide (a % 2 = 0) := by
   rw [g_comm, see_g1]
@@ -699,14 +697,6 @@ private lemma c_F2 : ∀ m a b : ℕ, 1 ≤ a → 1 ≤ b → a + b = 2 ^ m → 
     · omega
     · exact g_oo i j
 
-private lemma c_g1 (b : ℕ) : g 1 b = decide (b % 2 = 0) := by
-  rcases Nat.even_or_odd' b with ⟨c, rfl | rfl⟩
-  · have h := g_oe 0 c
-    rw [g_zero] at h
-    rw [h]; exact (decide_eq_true (by omega)).symm
-  · have h := g_oo 0 c
-    rw [h]; exact (decide_eq_false (by omega)).symm
-
 private lemma c_lt {T X Y : ℕ} (h : T < X + Y) : Φ' T X Y = false := by
   unfold Φ'; rw [if_pos h]
 
@@ -736,7 +726,7 @@ private lemma c_axis_pt (T P k : ℕ) (hT : T + 1 = 2 * P) (hP : P % 4 = 0) (hP4
       simp
       omega
     · rw [c_mx (by omega) (by omega)]
-      simp [g_zero, c_g1]
+      simp [g_zero, see_g1]
       omega
   · rw [c_eq (by omega)]
     simp
@@ -774,7 +764,7 @@ private lemma c_int_pt (m T a b : ℕ) (hT : T + 1 = 2 * 2 ^ m) (hP4 : 4 ≤ 2 ^
     · rw [decide_eq_false h2, Bool.false_or]
       rcases Nat.eq_zero_or_pos j with hj | hj
       · subst hj
-        rw [g_comm i 1, g_comm (i + 1) 1, c_g1, c_g1]
+        rw [g_comm i 1, g_comm (i + 1) 1, see_g1, see_g1]
         simp
         omega
       · have hx : decide ((min (2 * i) (2 * j + 1) = 0 ∧ max (2 * i) (2 * j + 1) % 4 = 1 ∧
@@ -799,7 +789,7 @@ private lemma c_int_pt (m T a b : ℕ) (hT : T + 1 = 2 * 2 ^ m) (hP4 : 4 ≤ 2 ^
     · rw [decide_eq_false h2, Bool.false_or]
       rcases Nat.eq_zero_or_pos i with hi | hi
       · subst hi
-        rw [c_g1, c_g1]
+        rw [see_g1, see_g1]
         simp
         omega
       · have hx : decide ((min (2 * i + 1) (2 * j) = 0 ∧ max (2 * i + 1) (2 * j) % 4 = 1 ∧
@@ -831,8 +821,8 @@ private lemma c_sum_Icc (T : ℕ) (f : ℤ → ℕ) :
   refine Finset.sum_nbij' (fun i => (i : ℤ) - T) (fun x => (x + T).toNat) ?_ ?_ ?_ ?_ ?_
   · intro i hi; simp only [Finset.mem_range] at hi; simp only [Finset.mem_Icc]; omega
   · intro x hx; simp only [Finset.mem_Icc] at hx; simp only [Finset.mem_range]; omega
-  · intro i hi; simp only [Finset.mem_range] at hi; simp <;> omega
-  · intro x hx; simp only [Finset.mem_Icc] at hx; simp <;> omega
+  · intro i hi; simp only [Finset.mem_range] at hi; simp
+  · intro x hx; simp only [Finset.mem_Icc] at hx; simp; omega
   · intro i hi; rfl
 
 private lemma c_fold (h : ℕ → ℕ) (T : ℕ) :
@@ -1076,22 +1066,16 @@ lemma count_closed (n : ℕ) (hn : 3 ≤ n) :
     (a n : ℚ) = 2 * (4 : ℚ) ^ n - 4 * (3 : ℚ) ^ (n - 1) + 2 * (2 : ℚ) ^ n - 23 := by
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   have hm : 2 ≤ m := by omega
-  have hP4 : 4 ≤ 2 ^ m := by
-    calc 4 = 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) hm
-  have hP : 2 ^ m % 4 = 0 := by
-    obtain ⟨k, rfl⟩ : ∃ k, m = k + 2 := ⟨m - 2, by omega⟩
-    rw [pow_add]; norm_num
+  have hP4 : 4 ≤ 2 ^ m := Nat.pow_le_pow_right two_pos hm
+  have hP : 2 ^ m % 4 = 0 := Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 hm)
   obtain ⟨T, hT0⟩ : ∃ T, 2 ^ (m + 1) - 1 = T := ⟨_, rfl⟩
   have hT : T + 1 = 2 * 2 ^ m := by rw [pow_succ] at hT0; omega
   have hA := c_axis T (2 ^ m) hT hP hP4
   have hI := c_int m T hm hT
   have hpc := c_pcount m hm
   have hpf := pcount_formula m (by omega)
-  obtain ⟨d, hd⟩ : ∃ d, T - 3 = d := ⟨_, rfl⟩
-  obtain ⟨e, he⟩ : ∃ e, 2 ^ m - 3 = e := ⟨_, rfl⟩
-  rw [hd] at hI
-  rw [he] at hpc
+  generalize hd : T - 3 = d at hI
+  generalize he : 2 ^ m - 3 = e at hpc
   have hd' : d + 3 = T := by omega
   have he' : e + 3 = 2 ^ m := by omega
   rw [a, hT0, c_onCount]
@@ -1119,75 +1103,31 @@ lemma count_closed (n : ℕ) (hn : 3 ≤ n) :
   rw [e4, e2]
   linarith
 
-/-! ### Part E: algebra from the closed form -/
-
-lemma a_small : a 0 = 1 ∧ a 1 = 5 ∧ a 2 = 21 := by
-  refine ⟨?_, ?_, ?_⟩ <;> decide +kernel
-
-open PowerSeries in
-lemma main_of_closed
-    (h : ∀ n : ℕ, 3 ≤ n → (a n : ℚ) = 2 * (4 : ℚ) ^ n - 4 * (3 : ℚ) ^ (n - 1) + 2 * (2 : ℚ) ^ n - 23) :
-    (∀ n : ℕ, 3 ≤ n → (a n : ℚ) = 2 * (4 : ℚ) ^ n - 4 * (3 : ℚ) ^ (n - 1) + 2 * (2 : ℚ) ^ n - 23) ∧
-    (∀ n : ℕ, 7 ≤ n → (a n : ℚ) = 10 * a (n - 1) - 35 * a (n - 2) + 50 * a (n - 3) - 24 * a (n - 4)) ∧
-    (PowerSeries.mk (fun n => (a n : ℚ)) * ((1 - X) * (1 - 2 * X) * (1 - 3 * X) * (1 - 4 * X) : PowerSeries ℚ) = 1 - 5 * X + 6 * X ^ 2 + 72 * X ^ 4 - 320 * X ^ 5 + 384 * X ^ 6) := by
-  have h7 : ∀ n : ℕ, 7 ≤ n → (a n : ℚ) = 10 * a (n - 1) - 35 * a (n - 2) + 50 * a (n - 3) - 24 * a (n - 4) := by
-    intro n hn
-    obtain ⟨m, rfl⟩ : ∃ m, n = m + 7 := ⟨n - 7, by omega⟩
-    have e1 := h (m + 7) (by omega)
-    have e2 := h (m + 6) (by omega)
-    have e3 := h (m + 5) (by omega)
-    have e4 := h (m + 4) (by omega)
-    have e5 := h (m + 3) (by omega)
-    have i1 : m + 7 - 1 = m + 6 := by omega
-    have i2 : m + 7 - 2 = m + 5 := by omega
-    have i3 : m + 7 - 3 = m + 4 := by omega
-    have i4 : m + 7 - 4 = m + 3 := by omega
-    rw [i1, i2, i3, i4, e1, e2, e3, e4, e5]
-    have j1 : m + 7 - 1 = m + 6 := by omega
-    have j2 : m + 6 - 1 = m + 5 := by omega
-    have j3 : m + 5 - 1 = m + 4 := by omega
-    have j4 : m + 4 - 1 = m + 3 := by omega
-    have j5 : m + 3 - 1 = m + 2 := by omega
-    rw [j1, j2, j3, j4, j5]
-    ring
-  obtain ⟨s0, s1, s2⟩ := a_small
-  have a3 : (a 3 : ℚ) = 85 := by rw [h 3 (by norm_num)]; norm_num
-  have a4 : (a 4 : ℚ) = 413 := by rw [h 4 (by norm_num)]; norm_num
-  have a5 : (a 5 : ℚ) = 1765 := by rw [h 5 (by norm_num)]; norm_num
-  have a6 : (a 6 : ℚ) = 7325 := by rw [h 6 (by norm_num)]; norm_num
-  have a0' : (a 0 : ℚ) = 1 := by rw [s0]; norm_num
-  have a1' : (a 1 : ℚ) = 5 := by rw [s1]; norm_num
-  have a2' : (a 2 : ℚ) = 21 := by rw [s2]; norm_num
-  refine ⟨h, h7, ?_⟩
-  have e : ((1 - X) * (1 - 2 * X) * (1 - 3 * X) * (1 - 4 * X) : PowerSeries ℚ)
-      = 1 - C (10 : ℚ) * X + C (35 : ℚ) * X ^ 2 - C (50 : ℚ) * X ^ 3 + C (24 : ℚ) * X ^ 4 := by
-    simp only [map_ofNat]; ring
-  have e2 : (1 - 5 * X + 6 * X ^ 2 + 72 * X ^ 4 - 320 * X ^ 5 + 384 * X ^ 6 : PowerSeries ℚ)
-      = 1 - C (5 : ℚ) * X ^ 1 + C (6 : ℚ) * X ^ 2 + C (72 : ℚ) * X ^ 4
-        - C (320 : ℚ) * X ^ 5 + C (384 : ℚ) * X ^ 6 := by
-    simp only [map_ofNat]; ring
-  have e3 : PowerSeries.mk (fun n => (a n : ℚ)) * (1 - C (10 : ℚ) * X + C (35 : ℚ) * X ^ 2 - C (50 : ℚ) * X ^ 3 + C (24 : ℚ) * X ^ 4)
-      = PowerSeries.mk (fun n => (a n : ℚ)) - C (10 : ℚ) * (PowerSeries.mk (fun n => (a n : ℚ)) * X ^ 1)
-        + C (35 : ℚ) * (PowerSeries.mk (fun n => (a n : ℚ)) * X ^ 2)
-        - C (50 : ℚ) * (PowerSeries.mk (fun n => (a n : ℚ)) * X ^ 3)
-        + C (24 : ℚ) * (PowerSeries.mk (fun n => (a n : ℚ)) * X ^ 4) := by ring
-  rw [e, e2, e3]
-  ext n
-  simp only [map_add, map_sub, coeff_C_mul, coeff_mul_X_pow', coeff_mk, coeff_one,
-    coeff_C]
-  rcases Nat.lt_or_ge n 7 with hn | hn
-  · interval_cases n <;> simp [a0', a1', a2', a3, a4, a5, a6] <;> norm_num
-  · have := h7 n hn
-    simp only [show ¬ n = 0 by omega, if_false, show 1 ≤ n by omega, show 2 ≤ n by omega,
-      show 3 ≤ n by omega, show 4 ≤ n by omega, show 5 ≤ n by omega, show 6 ≤ n by omega,
-      show ¬ n - 1 = 0 by omega, show ¬ n - 2 = 0 by omega, show ¬ n - 3 = 0 by omega,
-      show ¬ n - 4 = 0 by omega, show ¬ n - 5 = 0 by omega, show ¬ n - 6 = 0 by omega,
-      if_true, show ¬ n = 1 by omega, show ¬ n = 2 by omega,
-      show ¬ n = 3 by omega, show ¬ n = 4 by omega, show ¬ n = 5 by omega,
-      show ¬ n = 6 by omega]
-    linarith
-
 end OeisA273489
 
-theorem OMA.solution : type_of% @OMA.S_oeis_a273489.main :=
-  OeisA273489.main_of_closed OeisA273489.count_closed
+open OMA.S_oeis_a273489 PowerSeries in
+theorem OMA.solution : type_of% @OMA.S_oeis_a273489.main := by
+  have h := OeisA273489.count_closed
+  have h' : ∀ k, (a (k + 3) : ℚ) = 2 * 4 ^ (k + 3) - 4 * 3 ^ (k + 2) + 2 * 2 ^ (k + 3) - 23 :=
+    fun k => h _ (by omega)
+  have r : ∀ n, 7 ≤ n → (a n : ℚ) = 10 * a (n - 1) - 35 * a (n - 2) + 50 * a (n - 3) - 24 * a (n - 4) := by
+    intro n hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 7 := ⟨n - 7, by omega⟩
+    simp only [show m + 7 - 1 = m + 3 + 3 by omega, show m + 7 - 2 = m + 2 + 3 by omega,
+      show m + 7 - 3 = m + 1 + 3 by omega, show m + 7 - 4 = m + 3 by omega, h']
+    ring
+  refine ⟨h, r, ?_⟩
+  rw [show ((1 - X) * (1 - 2 * X) * (1 - 3 * X) * (1 - 4 * X) : ℚ⟦X⟧) =
+    1 - C 10 * X ^ 1 + C 35 * X ^ 2 - C 50 * X ^ 3 + C 24 * X ^ 4 by simp only [map_ofNat]; ring,
+    show (1 - 5 * X + 6 * X ^ 2 + 72 * X ^ 4 - 320 * X ^ 5 + 384 * X ^ 6 : ℚ⟦X⟧) =
+    1 - C 5 * X ^ 1 + C 6 * X ^ 2 + C 72 * X ^ 4 - C 320 * X ^ 5 + C 384 * X ^ 6 by
+      simp only [map_ofNat]; ring]
+  ext n
+  simp only [mul_add, mul_sub, mul_one, mul_left_comm _ (C _), map_add, map_sub, coeff_C_mul,
+    coeff_mul_X_pow', coeff_C, coeff_mk, coeff_one]
+  by_cases hn : 7 ≤ n
+  · have e : ∀ j, j < 7 → j ≤ n ∧ n - j ≠ 0 ∧ n ≠ j := fun j _ => by omega
+    simp [e]
+    linarith [r n hn]
+  · have : (a 0 : ℚ) = 1 ∧ (a 1 : ℚ) = 5 ∧ (a 2 : ℚ) = 21 := by norm_cast
+    interval_cases n <;> norm_num [this, h' 0, h' 1, h' 2, h' 3]
