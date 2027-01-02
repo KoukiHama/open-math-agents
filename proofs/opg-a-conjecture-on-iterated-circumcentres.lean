@@ -5,332 +5,149 @@ import Mathlib.Tactic
    Roger Lidón Ardanuy, On Goddyn's iterated circumcenters conjecture, Theorem 1.
    An independent proof was given by Shuho Kanda and Junnosuke Koizumi. -/
 
-namespace Goddyn
-
-open scoped RealInnerProductSpace
-
-abbrev E (d : ℕ) := EuclideanSpace ℝ (Fin d)
-
-noncomputable def step {d : ℕ} (p : ℕ → E d) (i : ℕ) : E d := p (i+1) - p i
-
-structure Local (d : ℕ) (v : ℕ → E d) : Prop where
-  nonzero : ∀ i, v i ≠ 0
-  adjacent : ∀ i, ⟪v i, v (i+1)⟫ = -(‖v i‖ ^ 2) / 2
-  apart : ∀ i k, 2 ≤ k → k ≤ d → ⟪v i, v (i+k)⟫ = 0
-  total : ∀ (i : ℕ) (u : E d), (∀ j : ℕ, j < d → ⟪u, v (i+j)⟫ = 0) → u = 0
-
-end Goddyn
+section
 
 open OMA.S_opg_a_conjecture_on_iterated_circumcentres
 open scoped RealInnerProductSpace
 
-namespace Goddyn
+variable {d : ℕ} {p : ℕ → EuclideanSpace ℝ (Fin d)}
 
-private theorem next_ne {d : ℕ} {p : ℕ → E d}
-    (hd : 0 < d) (h : IsCircumcentreSequence d p) (i : ℕ) : p (i+1) ≠ p i := by
-  intro he
-  let a : Fin (d+1) := ⟨1, by omega⟩
-  let b : Fin (d+1) := ⟨0, by omega⟩
-  have e : a = b := (h i).1 (show p (i+a.val) = p (i+b.val) by simpa [a, b] using he)
-  have := congrArg Fin.val e
-  simp [a, b] at this
+-- Being equidistant from `x` and `y` is a linear condition on the centre.
+theorem gKey {c : EuclideanSpace ℝ (Fin d)} {x y} :
+    dist x c = dist y c ↔ ‖y-x‖^2 + 2 * ⟪y-x, c-y⟫ = 0 := by
+  rw [← sq_eq_sq₀ dist_nonneg dist_nonneg, dist_eq_norm', dist_eq_norm', ← sub_add_sub_cancel' y x c,
+    norm_add_sq_real, add_eq_right]
 
--- Shift past any initial block so that the centre rule applies to every local pair.
-private theorem sees {d : ℕ} {p : ℕ → E d} (h : IsCircumcentreSequence d p)
-    {k : ℕ} (hk : 0 < k) (per : Function.Periodic p k) {i m : ℕ}
-    (hlo : i+2 ≤ m) (hhi : m ≤ i+d+1) : dist (p i) (p m) = dist (p (i+1)) (p m) := by
-  let t := (d+1)*k
-  have ht : d+1 ≤ t := Nat.le_mul_of_pos_right _ hk
-  let b := m+t-(d+1)
-  have hbt : b+(d+1) = m+t := by dsimp [b]; omega
-  have hbi : b ≤ i+t := by dsimp [b]; omega
-  let j : Fin (d+1) := ⟨i+t-b, by omega⟩
-  let j' : Fin (d+1) := ⟨i+1+t-b, by omega⟩
-  have hj : b+j.val = i+t := by dsimp [j]; omega
-  have hj' : b+j'.val = i+1+t := by dsimp [j']; omega
-  obtain ⟨r, _, hr, _⟩ := (h b).2
-  have hh := (hr j).trans (hr j').symm
-  rw [hj, hj', show b+d+1 = m+t by omega] at hh
-  have shift : Function.Periodic p t := per.nat_mul (d+1)
-  simpa only [shift i, shift (i+1), shift m] using hh
+theorem gNext (h : IsCircumcentreSequence d p) (hd : 0 < d) (i : ℕ) : p (i+1) ≠ p i := fun he =>
+  one_ne_zero (congrArg Fin.val (@(h i).1 ⟨1, by omega⟩ 0 he))
 
-private theorem inner_to_center {d : ℕ} {x y c : E d} (h : dist x c = dist y c) :
-    2 * ⟪y-x, c-y⟫ = -(‖y-x‖^2) := by
-  have hh : ‖(y-x)+(c-y)‖ = ‖c-y‖ := by
-    rw [show (y-x)+(c-y)=c-x by abel, ← dist_eq_norm, ← dist_eq_norm, dist_comm c x, dist_comm c y]
-    exact h
-  have he := norm_add_sq_real (y-x) (c-y)
-  rw [hh] at he
-  linarith
-
-private theorem move_center {d : ℕ} {x y c u : E d}
-    (h : dist x c = dist y c) (hor : ⟪u,y-x⟫=0) :
-    dist x (c+u) = dist y (c+u) := by
-  have hs (v : E d) : dist v (c+u)^2 =
-      dist v c^2 - 2*⟪v-c,u⟫ + ‖u‖^2 := by
-    rw [dist_eq_norm, dist_eq_norm, show v-(c+u)=(v-c)-u by abel, norm_sub_sq_real]
-  have he : ⟪x-c,u⟫ = ⟪y-c,u⟫ := by
-    rw [inner_sub_right] at hor
-    simp only [inner_sub_left]
-    rw [real_inner_comm u x, real_inner_comm u y]
-    linarith
-  apply (sq_eq_sq₀ dist_nonneg dist_nonneg).mp
-  rw [hs, hs, h, he]
-
-private theorem local_total {d : ℕ} {p : ℕ → E d} (hd : 0 < d)
-    (h : IsCircumcentreSequence d p) (i : ℕ) (u : E d)
-    (hor : ∀ j : ℕ, j < d → ⟪u, step p (i+j)⟫ = 0) : u = 0 := by
-  obtain ⟨r, hr, sphere, uniq⟩ := (h i).2
-  let c := p (i+d+1)
-  have equ (j : ℕ) (hj : j ≤ d) : dist (p (i+j)) (c+u) = dist (p i) (c+u) := by
+-- `d` consecutive steps span the space.
+theorem gTotal (h : IsCircumcentreSequence d p) (hd : 0 < d) (i : ℕ) (u)
+    (hor : ∀ j < d, ⟪u, p (i+(j+1)) - p (i+j)⟫ = 0) : u = 0 := by
+  obtain ⟨r, -, sph, uniq⟩ := (h i).2
+  have equ : ∀ j ≤ d, dist (p (i+j)) (p (i+d+1)+u) = dist (p i) (p (i+d+1)+u) := by
+    intro j hj
     induction j with
-    | zero => simp
-    | succ j ih =>
-      have hj' : j < d := by omega
-      have hs := (sphere (⟨j, by omega⟩ : Fin (d+1))).trans
-        (sphere (⟨j+1, by omega⟩ : Fin (d+1))).symm
-      have hb : ⟪u, p (i+(j+1))-p (i+j)⟫ = 0 := by
-        simpa only [step, Nat.add_assoc] using hor j hj'
-      exact (move_center (u := u) hs hb).symm.trans (ih (by omega))
-  have hpos : 0 < dist (p i) (c+u) := by
-    by_contra! hh
-    have h0 := le_antisymm hh dist_nonneg
-    have h1 := (equ 1 (by omega)).trans h0
-    exact next_ne hd h i ((dist_eq_zero.mp h1).trans (dist_eq_zero.mp h0).symm)
-  have hC : c+u = c := (uniq (c+u) _ hpos (fun j => equ j.val (by omega))).1
-  exact add_left_cancel (hC.trans (add_zero c).symm)
-
-theorem local_of_sequence {d : ℕ} {p : ℕ → E d} (hd : 0 < d)
-    (h : IsCircumcentreSequence d p) (per : ∃ k, 0 < k ∧ Function.Periodic p k) :
-    Local d (step p) := by
-  obtain ⟨k, hk, hp⟩ := per
-  refine ⟨fun i => sub_ne_zero.mpr (next_ne hd h i), ?_, ?_, local_total hd h⟩
-  · intro i
-    have hh := inner_to_center (sees h hk hp (i := i) (m := i+2) (by omega) (by omega))
-    unfold step
-    linarith
-  · intro i t ht htd
-    have h₁ := inner_to_center (sees h hk hp (i := i) (m := i+t) (by omega) (by omega))
-    have h₂ := inner_to_center (sees h hk hp (i := i) (m := i+t+1) (by omega) (by omega))
-    unfold step
-    rw [show p (i+t+1)-p (i+t) = (p (i+t+1)-p (i+1))-(p (i+t)-p (i+1)) by abel, inner_sub_right]
-    linarith
-
-end Goddyn
-
-open scoped RealInnerProductSpace
-
-namespace Goddyn
-
-/-- Orthogonality to a whole block forces a scalar shift by d+2.
-Periodicity then forces its real scalar to have square one. -/
-theorem step_period {d : ℕ} {v : ℕ → E d} (h : Local d v)
-    (per : ∃ k, 0 < k ∧ Function.Periodic v k) :
-    Function.Periodic v (2*(d+2)) := by
-  obtain ⟨K, hK, hper⟩ := per
-  let L := d+2
-  let r (i : ℕ) := ⟪v (i+L), v (i+1)⟫ / ⟪v i, v (i+1)⟫
-  have hn (i : ℕ) : ⟪v i, v (i+1)⟫ ≠ 0 := by
-    rw [h.adjacent]
-    exact div_ne_zero (neg_ne_zero.mpr (pow_ne_zero _ (norm_ne_zero_iff.mpr (h.nonzero i)))) (by norm_num)
-  have shift (i : ℕ) : v (i+L) = r i • v i := by
-    apply sub_eq_zero.mp
-    apply h.total (i+1)
-    intro j hj
-    rw [inner_sub_left, real_inner_smul_left]
-    by_cases hz : j = 0
-    · subst j
-      simp only [Nat.add_zero, r, div_mul_cancel₀ _ (hn i), sub_self]
-    · have he : 2 ≤ j+1 := by omega
-      have hf : j+1 ≤ d := by omega
-      have e₁ := h.apart i (j+1) he hf
-      rw [show i+(j+1) = i+1+j by omega] at e₁
-      have g₁ : 2 ≤ L-(j+1) := by dsimp [L]; omega
-      have g₂ : L-(j+1) ≤ d := by dsimp [L]; omega
-      have e₂ := h.apart (i+1+j) (L-(j+1)) g₁ g₂
-      rw [show (i+1+j)+(L-(j+1)) = i+L by dsimp [L]; omega] at e₂
-      rw [real_inner_comm (v (i+1+j)) (v (i+L)), e₂, e₁, mul_zero, sub_zero]
-  have rn (i : ℕ) : r i ≠ 0 := by
-    intro hz
-    exact h.nonzero (i+L) (by rw [shift i, hz, zero_smul])
-  have inc (i : ℕ) : r (i+1) = r i := by
-    have coeff : (r i * r (i+1)) * ⟪v i, v (i+1)⟫ = (r i * r i) * ⟪v i, v (i+1)⟫ := by
-      calc
-        _ = ⟪v (i+L), v ((i+L)+1)⟫ := by
-          rw [show (i+L)+1 = (i+1)+L by omega, shift i, shift (i+1),
-            real_inner_smul_left, real_inner_smul_right]
-          ring
-        _ = _ := by
-          rw [h.adjacent (i+L), h.adjacent i, shift i, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-          ring
-    exact mul_left_cancel₀ (rn i) (mul_right_cancel₀ (hn i) coeff)
-  have constant (i : ℕ) : r i = r 0 := by
-    induction i with
     | zero => rfl
-    | succ i ih => exact (inc i).trans ih
-  have iter (m i : ℕ) : v (i+m*L) = (r 0)^m • v i := by
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [Nat.succ_mul, ← Nat.add_assoc, shift, constant, ih, smul_smul, pow_succ']
-  have hk : v (0+K*L) = v 0 := by
-    rw [zero_add, Nat.mul_comm]
-    exact hper.nat_mul_eq L
-  have hr : (r 0)^K = 1 := smul_left_injective ℝ (h.nonzero 0) (by
-    simpa only [one_smul] using (iter K 0).symm.trans hk)
-  have h2 : (r 0)^2 = 1 := by
-    rcases (pow_eq_one_iff_of_ne_zero hK.ne').mp hr with h | ⟨h,_⟩ <;> rw [h] <;> norm_num
-  intro i
-  simpa only [h2, one_smul] using iter 2 i
+    | succ j ih =>
+      have := (sph ⟨j, by omega⟩).trans (sph ⟨j+1, by omega⟩).symm
+      rw [← ih (by omega), eq_comm]
+      rw [gKey] at this ⊢
+      rwa [add_sub_right_comm, inner_add_right, real_inner_comm u, hor j hj, add_zero]
+  have hpos : 0 < dist (p i) (p (i+d+1)+u) := dist_pos.2 fun e => gNext h hd i (by
+    have := equ 1 hd
+    rwa [← e, dist_self, dist_eq_zero] at this)
+  exact add_eq_left.1 (uniq _ _ hpos fun j => equ _ j.is_le).1
 
-end Goddyn
+-- Periodicity lets the sphere rule be used around any index.
+theorem gSees (h : IsCircumcentreSequence d p) {k : ℕ} (hk : 0 < k) (per : Function.Periodic p k)
+    {i m : ℕ} (hlo : i+2 ≤ m) (hhi : m ≤ i+d+1) : dist (p i) (p m) = dist (p (i+1)) (p m) := by
+  obtain ⟨t, ht, shift⟩ : ∃ t, d < t ∧ Function.Periodic p t :=
+    ⟨_, Nat.le_mul_of_pos_right _ hk, per.nat_mul (d+1)⟩
+  obtain ⟨b, hb⟩ : ∃ b, b+d+1 = m+t := ⟨m+t-d-1, by omega⟩
+  obtain ⟨r, -, hr, -⟩ := (h b).2
+  have aux (n) (h1 : b ≤ n+t) (h2 : n+t ≤ b+d) : dist (p n) (p m) = r := by
+    have := hr ⟨n+t-b, by omega⟩
+    rwa [Nat.add_sub_cancel' h1, hb, shift, shift] at this
+  rw [aux i (by omega) (by omega), aux (i+1) (by omega) (by omega)]
 
-open OMA.S_opg_a_conjecture_on_iterated_circumcentres
-open scoped BigOperators RealInnerProductSpace
-
-namespace Goddyn
-
-theorem noShort {d : ℕ} {p : ℕ → E d} (hd : 0 < d) (h : IsCircumcentreSequence d p) :
-    ¬ Function.Periodic p (d+2) := by
-  intro hp
-  have radial (j : Fin (d+2)) : ∃ r : ℝ, 0 < r ∧
-      ∀ k : Fin (d+2), k ≠ j → dist (p k.val) (p j.val) = r := by
-    obtain ⟨_, r, hr, hs, _⟩ := h (j.val+1)
-    refine ⟨r,hr,?_⟩
-    intro k hkj
-    have hn : k.val ≠ j.val := fun he => hkj (Fin.ext he)
-    have hc : p ((j.val+1)+d+1) = p j.val := by
-      rw [show (j.val+1)+d+1=j.val+(d+2) by omega]
-      exact hp j.val
-    by_cases hlt : j.val < k.val
-    · let t : Fin (d+1) := ⟨k.val-j.val-1, by omega⟩
-      have hz := hs t
-      rwa [hc,show j.val+1+t.val=k.val by dsimp [t]; omega] at hz
-    · let t : Fin (d+1) := ⟨k.val+d+2-j.val-1, by omega⟩
-      have hz := hs t
-      rwa [hc,show j.val+1+t.val=k.val+(d+2) by dsimp [t]; omega, hp k.val] at hz
-  let m := Fin.last (d+1)
-  obtain ⟨r,hr,hm⟩ := radial m
-  let q (i : Fin (d+1)) := p i.val
-  have hq (i : Fin (d+1)) : dist (q i) (p (d+1)) = r :=
-    hm i.castSucc (ne_of_lt i.castSucc_lt_last)
-  have pairs (i j : Fin (d+1)) (hij : i ≠ j) : dist (q i) (q j) = r := by
-    obtain ⟨s,_,hs⟩ := radial j.castSucc
-    have hn : i.castSucc ≠ j.castSucc := fun he => hij (Fin.castSucc_injective _ he)
-    have h1 := hs i.castSucc hn
-    have h2 := hs m (ne_of_gt j.castSucc_lt_last)
-    exact h1.trans (h2.symm.trans ((dist_comm _ _).trans (hq j)))
-  let u (i : Fin (d+1)) := q i - p (d+1)
-  let v := ∑ i, u i
-  have hnorm (i) : ‖u i‖ = r := by simpa only [u, dist_eq_norm] using hq i
-  have hdif (i j) (hij : i ≠ j) : ‖u i-u j‖ = r := by
-    rw [show u i - u j = q i-q j by dsimp [u]; abel, ← dist_eq_norm]
-    exact pairs i j hij
-  have gram (i j) : ⟪u i, u j⟫ = r^2/2 + if j=i then r^2/2 else 0 := by
-    by_cases hij : j=i
-    · subst j
-      simp only [if_true, real_inner_self_eq_norm_sq, hnorm]
-      ring
-    · rw [if_neg hij, add_zero,
-        real_inner_eq_norm_mul_self_add_norm_mul_self_sub_norm_sub_mul_self_div_two,
-        hnorm i, hnorm j, hdif i j (Ne.symm hij)]
-      ring
-  have row (i) : ⟪u i,v⟫ = ((d:ℝ)+2)*r^2/2 := by
-    simp [v, inner_sum, gram, Finset.sum_add_distrib]
-    ring
-  -- Equal Gram row sums make the vector sum orthogonal to every step.
-  -- The initial d steps span, yet the common row sum is positive.
-  have hv : v = 0 := by
-    apply local_total hd h 0
-    intro j hj
-    let a : Fin (d+1) := ⟨j, by omega⟩
-    let b : Fin (d+1) := ⟨j+1, by omega⟩
-    have diff : step p (0+j) = u b - u a := by
-      simp [step, u, q, a, b]
-    rw [diff, real_inner_comm, inner_sub_left, row, row, sub_self]
-  have hp' : 0 < ((d:ℝ)+2)*r^2/2 := by positivity
-  rw [← row 0, hv, inner_zero_right] at hp'
-  exact lt_irrefl _ hp'
-
-end Goddyn
-
-namespace Goddyn
-
-open OMA.S_opg_a_conjecture_on_iterated_circumcentres
-
-theorem step_of_period {d k : ℕ} {p : ℕ → E d} (hk : Function.Periodic p k) :
-    Function.Periodic (step p) k := by
-  intro i
-  simp only [step, show i+k+1 = i+1+k by omega, hk i, hk (i+1)]
-
-/-- A periodic polygonal path cannot acquire a nonzero translation over a period of its steps. -/
-theorem period_of_step {d t : ℕ} {p : ℕ → E d}
-    (per : ∃ k, 0 < k ∧ Function.Periodic p k) (ht : Function.Periodic (step p) t) :
-    Function.Periodic p t := by
-  obtain ⟨k, hk, hpk⟩ := per
-  let u := p t - p 0
-  have shift (i : ℕ) : p (i+t) = p i + u := by
-    induction i with
-    | zero => simp [u]
-    | succ i ih =>
-      have he := ht i
-      change p (i+t+1) - p (i+t) = p (i+1) - p i at he
-      rw [ih] at he
-      rw [show i.succ+t = i+t+1 by omega]
-      abel_nf at he ⊢
-      linear_combination (norm := abel) he
-  have iter (m : ℕ) : p (m*t) = p 0 + m • u := by
-    induction m with
-    | zero => simp
-    | succ m ih => rw [Nat.succ_mul, shift, ih, succ_nsmul, add_assoc]
-  have cyc : p (k*t) = p 0 := by simpa [Nat.mul_comm] using hpk.nat_mul_eq t
-  have hu : k • u = 0 := by simpa only [cyc, left_eq_add] using (iter k)
-  have hu' : (k : ℝ) • u = 0 := by simpa only [Nat.cast_smul_eq_nsmul] using hu
-  have hz : u = 0 := (smul_eq_zero.mp hu').resolve_left (by exact_mod_cast hk.ne')
-  intro i
-  simpa only [hz, add_zero] using shift i
-
-theorem period_lower {d k : ℕ} {p : ℕ → E d} (h : IsCircumcentreSequence d p)
-    (hk : 0 < k) (per : Function.Periodic p k) : d+2 ≤ k := by
-  by_contra! hsmall
-  have eq0 : p k = p 0 := by simpa using per 0
-  by_cases hkd : k ≤ d
-  · let j : Fin (d+1) := ⟨k, by omega⟩
-    have he : j = 0 := (h 0).1 (show p (0+j.val) = p (0+(0 : Fin (d+1)).val) by
-      simpa [j] using eq0)
-    have : k = 0 := congrArg Fin.val he
-    omega
-  · have he : k = d+1 := by omega
-    obtain ⟨r, hr, hball, _⟩ := (h 0).2
-    have hd := hball (0 : Fin (d+1))
-    rw [he] at eq0
-    simp [eq0] at hd
-    linarith
-
-theorem period_minimal {d : ℕ} {p : ℕ → E d} (h : IsCircumcentreSequence d p)
-    (half : ¬ Function.Periodic p (d+2)) (full : Function.Periodic p (2*d+4)) :
-    ∀ k, 0 < k → Function.Periodic p k → 2*d+4 ≤ k := by
-  intro k hk hp
-  by_contra! hlt
-  have lower := period_lower h hk hp
-  have ne : k ≠ d+2 := fun he => half (he ▸ hp)
-  have hdiff : Function.Periodic p (2*d+4-k) := by
-    intro i
-    calc
-      p (i+(2*d+4-k)) = p (i+(2*d+4-k)+k) := (hp _).symm
-      _ = p (i+(2*d+4)) := by congr 1; omega
-      _ = p i := full i
-  have := period_lower h (by omega : 0 < 2*d+4-k) hdiff
-  omega
-
-end Goddyn
+theorem gLower (h : IsCircumcentreSequence d p) {k : ℕ} (hk : 0 < k) (per : Function.Periodic p k) : d+2 ≤ k := by
+  by_contra! hs
+  obtain ⟨r, hr, hb, -⟩ := (h 0).2
+  obtain h1 | rfl : k ≤ d ∨ k = d+1 := by omega
+  · exact hk.ne' (congrArg Fin.val (@(h 0).1 ⟨k, by omega⟩ 0 (per 0)))
+  · exact hr.ne' ((hb 0).symm.trans (dist_eq_zero.2 (per 0).symm))
 
 theorem OMA.solution : type_of% @OMA.S_opg_a_conjecture_on_iterated_circumcentres.main := by
-  intro d hd p h per
-  obtain ⟨k, hk, hpk⟩ := per
-  have hlocal := Goddyn.local_of_sequence hd h ⟨k, hk, hpk⟩
-  have hsteps := Goddyn.step_period hlocal ⟨k, hk, Goddyn.step_of_period hpk⟩
-  have full : Function.Periodic p (2*d+4) := by
-    rw [show 2*d+4 = 2*(d+2) by omega]
-    exact Goddyn.period_of_step ⟨k, hk, hpk⟩ hsteps
-  exact ⟨full, Goddyn.period_minimal h (Goddyn.noShort hd h) full⟩
+  intro d hd p h ⟨K, hK, per⟩
+  let v (i : ℕ) := p (i+1) - p i
+  have nz (i) : v i ≠ 0 := sub_ne_zero.2 (gNext h hd i)
+  have adj (i) : ‖v i‖^2 + 2 * ⟪v i, v (i+1)⟫ = 0 :=
+    gKey.1 (gSees h hK per (m := i+2) le_rfl (by omega))
+  have hn (i) : ⟪v i, v (i+1)⟫ ≠ 0 := fun e => by simpa [e, nz] using adj i
+  have apart (i a) (ha : 2 ≤ a) (had : a ≤ d) : ⟪v i, v (i+a)⟫ = 0 := by
+    have h1 := gKey.1 (gSees h hK per (i := i) (m := i+a) (by omega) (by omega))
+    have h2 := gKey.1 (gSees h hK per (i := i) (m := i+a+1) (by omega) (by omega))
+    simp only [v, inner_sub_right] at h1 h2 ⊢
+    linarith
+  let r (i : ℕ) := ⟪v (i+(d+2)), v (i+1)⟫ / ⟪v i, v (i+1)⟫
+  have shift (i) : v (i+(d+2)) = r i • v i := by
+    refine sub_eq_zero.1 (gTotal h hd (i+1) _ fun j hj => ?_)
+    show ⟪_, v (i+1+j)⟫ = 0
+    rw [inner_sub_left, real_inner_smul_left]
+    rcases j.eq_zero_or_pos with rfl | hz
+    · simp [r, div_mul_cancel₀ _ (hn i)]
+    · have e1 := apart i (j+1) (by omega) (by omega)
+      have e2 := apart (i+1+j) (d+1-j) (by omega) (by omega)
+      rw [show i+1+j+(d+1-j) = i+(d+2) by omega, real_inner_comm] at e2
+      rw [e2, show i+1+j = i+(j+1) by omega, e1, mul_zero, sub_zero]
+  have inc (i) : r (i+1) = r i := by
+    have h1 := adj (i+(d+2))
+    rw [add_right_comm, shift, shift, real_inner_smul_left, real_inner_smul_right, norm_smul,
+      mul_pow, Real.norm_eq_abs, sq_abs] at h1
+    have rn : r i ≠ 0 := fun e => nz (i+(d+2)) (by rw [shift, e, zero_smul])
+    exact mul_left_cancel₀ rn (mul_right_cancel₀ (hn i) (by linear_combination h1/2 - r i^2/2 * adj i))
+  have const : ∀ i, r i = r 0 := Nat.rec rfl fun i ih => (inc i).trans ih
+  have iter (m i) : v (i+(d+2)*m) = r 0^m • v i := by
+    induction m with
+    | zero => simp
+    | succ m ih => rw [mul_add_one, ← add_assoc, shift, const, ih, smul_smul, pow_succ']
+  have vper : Function.Periodic v K := fun i =>
+    congrArg₂ (· - ·) (by rw [add_right_comm, per]) (per i)
+  have one : r 0^K = 1 := smul_left_injective ℝ (nz 0) (by
+    simpa using (iter K 0).symm.trans (vper.nat_mul (d+2) 0))
+  let t := (d+2)*2
+  have step (i) : v (i+t) = v i := (iter 2 i).trans (by
+    rw [sq_eq_one_iff.2 (((pow_eq_one_iff_of_ne_zero hK.ne').1 one).imp_right And.left), one_smul])
+  have drift (i) : p (i+t) - p i = p t - p 0 := by
+    induction i with
+    | zero => simp
+    | succ i ih => rw [← ih, add_right_comm]; exact sub_eq_sub_iff_sub_eq_sub.1 (step i)
+  have cyc := Finset.sum_range_sub (fun m => p (m*t)) K
+  simp only [add_one_mul, drift, Finset.sum_const, Finset.card_range] at cyc
+  rw [mul_comm K, show p (t*K) = p 0 from per.nat_mul_eq t, zero_mul, sub_self, ← Nat.cast_smul_eq_nsmul ℝ] at cyc
+  have full : Function.Periodic p t := fun i =>
+    sub_eq_zero.1 ((drift i).trans ((smul_eq_zero.1 cyc).resolve_left (by positivity)))
+  rw [show 2*d+4 = t by omega]
+  refine ⟨full, fun k hk hp => ?_⟩
+  by_contra! hlt
+  have := gLower h hk hp
+  have := gLower h (k := t-k) (by omega) fun i => by
+    rw [← hp, add_assoc, Nat.sub_add_cancel hlt.le, full]
+  obtain rfl : k = d+2 := by omega
+  -- Period d+2 would give d+2 points pairwise at the same distance.
+  have radial (j) : ∃ s : ℝ, 0 < s ∧ ∀ m, j < m → m < j+d+2 → dist (p m) (p j) = s := by
+    obtain ⟨-, s, hs, sph, -⟩ := h (j+1)
+    refine ⟨s, hs, fun m h1 h2 => ?_⟩
+    rw [← hp j]
+    convert sph ⟨m-j-1, by omega⟩ using 3 <;> (try simp) <;> omega
+  choose R hR hs using radial
+  have sym (a b) (hab : a < b) (hb : b < d+2) : R a = R b := by
+    rw [← hs a b hab (by omega), ← hs b (a+(d+2)) (by omega) (by omega), hp, dist_comm]
+  have eqd (a b) (hab : a < b) (hb : b < d+2) : dist (p b) (p a) = R (d+1) := by
+    rw [hs a b hab (by omega), sym a (d+1) (by omega) (by omega)]
+  have nu (i) (hi : i < d+1) : ‖p i - p (d+1)‖ = R (d+1) := by
+    rw [← dist_eq_norm', eqd i _ hi (by omega)]
+  have gram (i) (hi : i < d+1) (j) (hj : j < d+1) : ⟪p i - p (d+1), p j - p (d+1)⟫ =
+      R (d+1)^2/2 + if i = j then R (d+1)^2/2 else 0 := by
+    rw [real_inner_eq_norm_mul_self_add_norm_mul_self_sub_norm_sub_mul_self_div_two, nu i hi,
+      nu j hj, sub_sub_sub_cancel_right, ← dist_eq_norm']
+    rcases lt_trichotomy i j with h1 | rfl | h1
+    · rw [eqd i j h1 (by omega), if_neg h1.ne]; ring
+    · rw [dist_self, if_pos rfl]; ring
+    · rw [dist_comm, eqd j i h1 (by omega), if_neg h1.ne']; ring
+  have row (i) (hi : i < d+1) : ⟪p i - p (d+1), ∑ j ∈ Finset.range (d+1), (p j - p (d+1))⟫ =
+      (d+2) * R (d+1)^2/2 := by
+    rw [inner_sum, Finset.sum_congr rfl fun j hj => gram i hi j (Finset.mem_range.1 hj)]
+    simp [Finset.sum_add_distrib, hi]
+    ring
+  have zero := gTotal h hd 0 (∑ j ∈ Finset.range (d+1), (p j - p (d+1))) fun j hj => by
+    rw [zero_add, zero_add, real_inner_comm, ← sub_sub_sub_cancel_right (p (j+1)) (p j) (p (d+1)),
+      inner_sub_left, row _ (by omega), row _ (by omega), sub_self]
+  have pos : (0:ℝ) < (d+2) * R (d+1)^2/2 := by
+    have := hR (d+1)
+    positivity
+  rw [← row 0 (by omega), zero, inner_zero_right] at pos
+  exact lt_irrefl _ pos
+
+end
