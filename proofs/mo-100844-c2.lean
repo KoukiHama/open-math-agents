@@ -1,151 +1,72 @@
 import OMAStatements.S_mo_100844_c2
 import Mathlib
+
+namespace OMA.MO100844C2
+
 open OMA.S_mo_100844_c2
-open scoped BigOperators
 
-lemma det_sub0 {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
-    Matrix.det (A.submatrix Fin.succ (Fin.succAbove (0 : Fin 4))) =
-      A 1 1 * A 2 2 * A 3 3 - A 1 1 * A 2 3 * A 3 2
-      - A 1 2 * A 2 1 * A 3 3 + A 1 2 * A 2 3 * A 3 1
-      + A 1 3 * A 2 1 * A 3 2 - A 1 3 * A 2 2 * A 3 1 := by
-  rw [Matrix.det_fin_three]
-  rfl
+open OMA.S_mo_100844_c2
 
-lemma det_sub1 {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
-    Matrix.det (A.submatrix Fin.succ (Fin.succAbove (1 : Fin 4))) =
-      A 1 0 * A 2 2 * A 3 3 - A 1 0 * A 2 3 * A 3 2
-      - A 1 2 * A 2 0 * A 3 3 + A 1 2 * A 2 3 * A 3 0
-      + A 1 3 * A 2 0 * A 3 2 - A 1 3 * A 2 2 * A 3 0 := by
-  rw [Matrix.det_fin_three]
-  rfl
-
-lemma det_sub2 {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
-    Matrix.det (A.submatrix Fin.succ (Fin.succAbove (2 : Fin 4))) =
-      A 1 0 * A 2 1 * A 3 3 - A 1 0 * A 2 3 * A 3 1
-      - A 1 1 * A 2 0 * A 3 3 + A 1 1 * A 2 3 * A 3 0
-      + A 1 3 * A 2 0 * A 3 1 - A 1 3 * A 2 1 * A 3 0 := by
-  rw [Matrix.det_fin_three]
-  rfl
-
-lemma det_sub3 {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
-    Matrix.det (A.submatrix Fin.succ (Fin.succAbove (3 : Fin 4))) =
-      A 1 0 * A 2 1 * A 3 2 - A 1 0 * A 2 2 * A 3 1
-      - A 1 1 * A 2 0 * A 3 2 + A 1 1 * A 2 2 * A 3 0
-      + A 1 2 * A 2 0 * A 3 1 - A 1 2 * A 2 1 * A 3 0 := by
-  rw [Matrix.det_fin_three]
-  rfl
-
-set_option maxHeartbeats 2000000 in
-lemma det_four {R : Type*} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
-    A.det = A 0 0 * Matrix.det (A.submatrix Fin.succ (Fin.succAbove (0 : Fin 4)))
-      - A 0 1 * Matrix.det (A.submatrix Fin.succ (Fin.succAbove (1 : Fin 4)))
-      + A 0 2 * Matrix.det (A.submatrix Fin.succ (Fin.succAbove (2 : Fin 4)))
-      - A 0 3 * Matrix.det (A.submatrix Fin.succ (Fin.succAbove (3 : Fin 4))) := by
-  rw [Matrix.det_succ_row_zero, Fin.sum_univ_four]
-  rw [det_sub0, det_sub1, det_sub2, det_sub3]
-  norm_num
+theorem mo100_det4 {R : Type} [CommRing R] (A : Matrix (Fin 4) (Fin 4) R) :
+    A.det = A 0 0 * (A 1 1 * (A 2 2 * A 3 3 - A 2 3 * A 3 2) - A 1 2 * (A 2 1 * A 3 3 - A 2 3 * A 3 1)
+        + A 1 3 * (A 2 1 * A 3 2 - A 2 2 * A 3 1))
+      - A 0 1 * (A 1 0 * (A 2 2 * A 3 3 - A 2 3 * A 3 2) - A 1 2 * (A 2 0 * A 3 3 - A 2 3 * A 3 0)
+        + A 1 3 * (A 2 0 * A 3 2 - A 2 2 * A 3 0))
+      + A 0 2 * (A 1 0 * (A 2 1 * A 3 3 - A 2 3 * A 3 1) - A 1 1 * (A 2 0 * A 3 3 - A 2 3 * A 3 0)
+        + A 1 3 * (A 2 0 * A 3 1 - A 2 1 * A 3 0))
+      - A 0 3 * (A 1 0 * (A 2 1 * A 3 2 - A 2 2 * A 3 1) - A 1 1 * (A 2 0 * A 3 2 - A 2 2 * A 3 0)
+        + A 1 2 * (A 2 0 * A 3 1 - A 2 1 * A 3 0)) := by
+  rw [Matrix.det_succ_row_zero]
+  simp [Fin.sum_univ_succ, Matrix.det_fin_three, Fin.succAbove]
   ring
 
-lemma entry_mul_alt {R : Type*} [CommRing R]
-    (B M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) (i j : Fin 4) :
-    (B * M * B.transpose) i j =
-      (B i 0 * B j 1 - B i 1 * B j 0) * M 0 1
-      + (B i 0 * B j 2 - B i 2 * B j 0) * M 0 2
-      + (B i 0 * B j 3 - B i 3 * B j 0) * M 0 3
-      + (B i 1 * B j 2 - B i 2 * B j 1) * M 1 2
-      + (B i 1 * B j 3 - B i 3 * B j 1) * M 1 3
-      + (B i 2 * B j 3 - B i 3 * B j 2) * M 2 3 := by
-  have h00 : M 0 0 = 0 := hM.1 0
-  have h11 : M 1 1 = 0 := hM.1 1
-  have h22 : M 2 2 = 0 := hM.1 2
-  have h33 : M 3 3 = 0 := hM.1 3
-  have hskew : ∀ i j : Fin 4, M j i = - M i j := by
-    intro i j
-    have h := congrArg (fun X : Matrix (Fin 4) (Fin 4) R => X i j) hM.2
-    simpa [Matrix.transpose_apply] using h
-  have h10 : M 1 0 = - M 0 1 := hskew 0 1
-  have h20 : M 2 0 = - M 0 2 := hskew 0 2
-  have h30 : M 3 0 = - M 0 3 := hskew 0 3
-  have h21 : M 2 1 = - M 1 2 := hskew 1 2
-  have h31 : M 3 1 = - M 1 3 := hskew 1 3
-  have h32 : M 3 2 = - M 2 3 := hskew 2 3
-  simp only [Matrix.mul_apply, Matrix.transpose_apply, Fin.sum_univ_four,
-    h00, h11, h22, h33, h10, h20, h30, h21, h31, h32]
-  ring
+theorem mo100_alt {R : Type} [CommRing R] (M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) :
+    (∀ i, M i i = 0) ∧ ∀ i j, M j i = - M i j := by
+  refine ⟨hM.1, fun i j => ?_⟩
+  have h := congrFun (congrFun hM.2 i) j
+  simpa [Matrix.transpose_apply] using h
 
-set_option maxHeartbeats 2000000 in
-lemma pf_transform {R : Type*} [CommRing R]
-    (B M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) :
+theorem mo100_key {R : Type} [CommRing R] (B M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) :
     pf (B * M * B.transpose) = B.det * pf M := by
-  have h01 := entry_mul_alt B M hM 0 1
-  have h23 := entry_mul_alt B M hM 2 3
-  have h02 := entry_mul_alt B M hM 0 2
-  have h13 := entry_mul_alt B M hM 1 3
-  have h03 := entry_mul_alt B M hM 0 3
-  have h12 := entry_mul_alt B M hM 1 2
+  obtain ⟨hd, hs⟩ := mo100_alt M hM
+  rw [mo100_det4]
   unfold pf
-  rw [h01, h23, h02, h13, h03, h12]
-  rw [det_four B]
-  rw [det_sub0 B, det_sub1 B, det_sub2 B, det_sub3 B]
+  simp only [Matrix.mul_apply, Matrix.transpose_apply, Fin.sum_univ_four]
+  rw [hs 0 1, hs 0 2, hs 0 3, hs 1 2, hs 1 3, hs 2 3, hd 0, hd 1, hd 2, hd 3]
   ring
 
-set_option maxHeartbeats 2000000 in
-lemma pf_square {R : Type*} [CommRing R]
-    (M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) :
+theorem mo100_sq {R : Type} [CommRing R] (M : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M) :
     pf M ^ 2 = M.det := by
-  have h00 : M 0 0 = 0 := hM.1 0
-  have h11 : M 1 1 = 0 := hM.1 1
-  have h22 : M 2 2 = 0 := hM.1 2
-  have h33 : M 3 3 = 0 := hM.1 3
-  have hskew : ∀ i j : Fin 4, M j i = - M i j := by
-    intro i j
-    have h := congrArg (fun X : Matrix (Fin 4) (Fin 4) R => X i j) hM.2
-    simpa [Matrix.transpose_apply] using h
-  have h10 : M 1 0 = - M 0 1 := hskew 0 1
-  have h20 : M 2 0 = - M 0 2 := hskew 0 2
-  have h30 : M 3 0 = - M 0 3 := hskew 0 3
-  have h21 : M 2 1 = - M 1 2 := hskew 1 2
-  have h31 : M 3 1 = - M 1 3 := hskew 1 3
-  have h32 : M 3 2 = - M 2 3 := hskew 2 3
-  rw [det_four M]
-  rw [det_sub0 M, det_sub1 M, det_sub2 M, det_sub3 M]
+  obtain ⟨hd, hs⟩ := mo100_alt M hM
+  rw [mo100_det4]
   unfold pf
-  simp only [h00, h11, h22, h33, h10, h20, h30, h21, h31, h32]
+  rw [hs 0 1, hs 0 2, hs 0 3, hs 1 2, hs 1 3, hs 2 3, hd 0, hd 1, hd 2, hd 3]
   ring
 
-set_option maxHeartbeats 2000000 in
+theorem mo100_pencil {R : Type} [CommRing R] (M N : Matrix (Fin 4) (Fin 4) R) (hM : IsAlt M)
+    (hN : IsAlt N) (x y : R) : IsAlt (x • M - y • N) := by
+  obtain ⟨hd, hs⟩ := hM
+  obtain ⟨hd', hs'⟩ := hN
+  refine ⟨fun i => by simp [hd i, hd' i], ?_⟩
+  rw [Matrix.transpose_sub, Matrix.transpose_smul, Matrix.transpose_smul, hs, hs', smul_neg,
+    smul_neg]
+  abel
+
+theorem main' : 
+    ∀ (R : Type) [CommRing R] (B M N : Matrix (Fin 4) (Fin 4) R),
+      IsAlt M → IsAlt N →
+      pf (B * M * B.transpose) = B.det * pf M ∧
+      pf M ^ 2 = M.det ∧
+      (B.det = 1 → pf (B * M * B.transpose) = pf M) ∧
+      (B.det = 1 → ∀ x y : R,
+        pf (B * (x • M - y • N) * B.transpose) = pf (x • M - y • N))
+    := by
+  intro R _ B M N hM hN
+  refine ⟨mo100_key B M hM, mo100_sq M hM, fun hB => ?_, fun hB x y => ?_⟩
+  · rw [mo100_key B M hM, hB, one_mul]
+  · rw [mo100_key B _ (mo100_pencil M N hM hN x y), hB, one_mul]
+
+end OMA.MO100844C2
+
 theorem OMA.solution : type_of% @OMA.S_mo_100844_c2.main := by
-  intro R inst B M N hM hN
-  have htrans : ∀ (A : Matrix (Fin 4) (Fin 4) R), IsAlt A →
-      pf (B * A * B.transpose) = B.det * pf A := by
-    intro A hA
-    exact pf_transform B A hA
-  have hsquare : ∀ (A : Matrix (Fin 4) (Fin 4) R), IsAlt A →
-      pf A ^ 2 = A.det := by
-    intro A hA
-    exact pf_square A hA
-  have hskewM : ∀ i j : Fin 4, M j i = - M i j := by
-    intro i j
-    have h := congrArg (fun X : Matrix (Fin 4) (Fin 4) R => X i j) hM.2
-    simpa [Matrix.transpose_apply] using h
-  have hskewN : ∀ i j : Fin 4, N j i = - N i j := by
-    intro i j
-    have h := congrArg (fun X : Matrix (Fin 4) (Fin 4) R => X i j) hN.2
-    simpa [Matrix.transpose_apply] using h
-  have hlin : ∀ x y : R, IsAlt (x • M - y • N) := by
-    intro x y
-    constructor
-    · intro i
-      simp [Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, hM.1 i, hN.1 i]
-    · ext i j
-      simp only [Matrix.transpose_apply, Matrix.sub_apply, Matrix.smul_apply,
-        Matrix.neg_apply, smul_eq_mul]
-      rw [hskewM i j, hskewN i j]
-      ring
-  refine ⟨htrans M hM, hsquare M hM, ?_, ?_⟩
-  · intro hdet
-    rw [htrans M hM, hdet]
-    simp
-  · intro hdet x y
-    rw [htrans (x • M - y • N) (hlin x y), hdet]
-    simp
+  exact OMA.MO100844C2.main'
