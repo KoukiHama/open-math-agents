@@ -9,493 +9,135 @@ related but distinct greedy sequence https://oeis.org/A280866.
 namespace A358267Proof
 open OMA.S_oeis_a358267
 
-lemma candidate (L : List ℕ) (k : ℕ) (hk : 0 < k) :
-    ∃ m, 0 < m ∧ k ∣ m ∧ m ∉ L := by
-  refine ⟨k * (L.sum + 1), by positivity, dvd_mul_right _ _, ?_⟩
-  intro hm
-  have hle : k * (L.sum + 1) ≤ L.sum := List.single_le_sum (by simp) _ hm
-  have hbound := Nat.mul_le_mul_right (L.sum + 1) hk
-  nlinarith
+/-- The terms with offset 0. -/
+noncomputable def f : ℕ → ℕ
+  | 0 => 1
+  | 1 => 2
+  | n+2 => next (hist n)
 
-lemma lm_spec (L : List ℕ) (k : ℕ) (hk : 0 < k) :
-    0 < lm L k ∧ k ∣ lm L k ∧ lm L k ∉ L := by
-  exact Nat.sInf_mem (candidate L k hk)
+lemma hist_eq : ∀ n, hist n = ((List.range (n+2)).map f).reverse
+  | 0 => rfl
+  | n+1 => by
+    rw [List.range_succ, List.map_append, List.reverse_append, ← hist_eq n]
+    rfl
 
-lemma lm_le (L : List ℕ) (k m : ℕ) (hpos : 0 < m) (hdiv : k ∣ m)
-    (hnew : m ∉ L) : lm L k ≤ m :=
-  Nat.sInf_le ⟨hpos, hdiv, hnew⟩
+lemma hist_shape (n : ℕ) : hist n = f (n+1) :: f n :: ((List.range n).map f).reverse := by
+  simp [hist_eq, List.range_succ]
 
-lemma unused_spec (L : List ℕ) : 0 < unused L ∧ unused L ∉ L := by
-  unfold unused
-  exact Nat.sInf_mem (s := {m : ℕ | 0 < m ∧ m ∉ L}) (by
-    obtain ⟨m, hm, _, hn⟩ := candidate L 1 (by decide)
-    exact ⟨m, hm, hn⟩)
+lemma lm_spec (L : List ℕ) (k : ℕ) (hk : 0 < k) : 0 < lm L k ∧ k ∣ lm L k ∧ lm L k ∉ L :=
+  Nat.sInf_mem (s := {m | 0 < m ∧ k ∣ m ∧ m ∉ L})
+    ⟨k * (L.sum + 1), by positivity, dvd_mul_right _ _, fun h => by
+      have := List.le_sum_of_mem h
+      have := Nat.le_mul_of_pos_left (L.sum + 1) hk
+      omega⟩
 
-lemma unused_le (L : List ℕ) (m : ℕ) (hpos : 0 < m) (hnew : m ∉ L) :
-    unused L ≤ m := Nat.sInf_le ⟨hpos, hnew⟩
+lemma lm_eq {L : List ℕ} {k m : ℕ} (hk : 0 < k) (hm : 0 < m) (hkm : k ∣ m) (hnew : m ∉ L)
+    (h : m ∣ lm L k) : lm L k = m :=
+  le_antisymm (Nat.sInf_le ⟨hm, hkm, hnew⟩) (Nat.le_of_dvd (lm_spec L k hk).1 h)
 
-lemma radical_pos (x : ℕ) : 0 < ∏ p ∈ x.primeFactors, p := by
-  apply Finset.prod_pos
-  intro p hp
-  exact (Nat.prime_of_mem_primeFactors hp).pos
+lemma unused_eq (L : List ℕ) : unused L = lm L 1 := by simp [unused, lm]
 
-lemma next_spec (x y : ℕ) (t : List ℕ) :
-    0 < next (x :: y :: t) ∧ next (x :: y :: t) ∉ x :: y :: t := by
-  classical
+lemma next_hist (n : ℕ) : ∃ k, 0 < k ∧ k ∣ ∏ p ∈ (f (n+1)).primeFactors, p ∧
+    next (hist n) = lm (hist n) k := by
+  rw [hist_shape]
   simp only [next]
   split
-  · exact ⟨(lm_spec _ _ (radical_pos x)).1, (lm_spec _ _ (radical_pos x)).2.2⟩
-  · split
-    · exact unused_spec _
-    · rename_i hnonempty
-      have hs : ((fun p => lm (x :: y :: t) p) ''
-          ((x.primeFactors.filter fun p => ¬p ∣ y) : Set ℕ)).Nonempty := by
-        have h : (x.primeFactors.filter fun p => ¬p ∣ y).Nonempty := Finset.nonempty_iff_ne_empty.mpr hnonempty
-        obtain ⟨p, hp⟩ := h
-        exact ⟨_, p, hp, rfl⟩
-      obtain ⟨p, hp, heq⟩ := Nat.sInf_mem hs
-      have hpprime := Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hp).1
-      rw [← heq]
-      exact ⟨(lm_spec _ _ hpprime.pos).1, (lm_spec _ _ hpprime.pos).2.2⟩
+  · exact ⟨_, Finset.prod_pos fun _ => Nat.pos_of_mem_primeFactors, dvd_rfl, rfl⟩
+  split
+  · exact ⟨1, one_pos, one_dvd _, unused_eq _⟩
+  rename_i h
+  obtain ⟨p, hp, e⟩ := Nat.sInf_mem (Set.Nonempty.image _ (Finset.nonempty_iff_ne_empty.mpr h))
+  have hp' := (Finset.mem_filter.mp hp).1
+  exact ⟨p, Nat.pos_of_mem_primeFactors hp', Finset.dvd_prod_of_mem _ hp', e.symm⟩
 
-lemma hist_shape (n : ℕ) : ∃ x y t, hist n = x :: y :: t := by
-  induction n with
-  | zero => exact ⟨2, 1, [], rfl⟩
-  | succ n ih =>
-    obtain ⟨x, y, t, h⟩ := ih
-    exact ⟨next (hist n), x, y :: t, by simp [hist, h]⟩
-
-lemma hist_length (n : ℕ) : (hist n).length = n + 2 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [hist, ih]
-
-lemma hist_nodup (n : ℕ) : (hist n).Nodup := by
+lemma hist_pos_nodup (n : ℕ) : (∀ x ∈ hist n, 0 < x) ∧ (hist n).Nodup := by
   induction n with
   | zero => simp [hist]
   | succ n ih =>
-    have hn : next (hist n) ∉ hist n := by
-      obtain ⟨x, y, t, h⟩ := hist_shape n
-      rw [h]
-      exact (next_spec x y t).2
-    simpa [hist] using And.intro hn ih
+    obtain ⟨k, hk, -, e⟩ := next_hist n
+    have h := lm_spec (hist n) k hk
+    rw [← e] at h
+    exact ⟨List.forall_mem_cons.mpr ⟨h.1, ih.1⟩, List.nodup_cons.mpr ⟨h.2.2, ih.2⟩⟩
 
-lemma hist_positive (n : ℕ) : ∀ x ∈ hist n, 0 < x := by
-  induction n with
-  | zero => simp [hist]
-  | succ n ih =>
-    have hn : 0 < next (hist n) := by
-      obtain ⟨x, y, t, h⟩ := hist_shape n
-      rw [h]
-      exact (next_spec x y t).1
-    simpa [hist] using And.intro hn ih
+lemma f_injective : Function.Injective f := fun i j h => by
+  have := (hist_pos_nodup (i+j)).2
+  rw [hist_eq, List.nodup_reverse] at this
+  exact List.inj_on_of_nodup_map this (List.mem_range.mpr (by omega)) (List.mem_range.mpr (by omega)) h
 
-lemma hist_unbounded (B : ℕ) : ∃ n x, x ∈ hist n ∧ B < x := by
-  by_contra h
-  push_neg at h
-  have hs : (hist (B + 1)).toFinset ⊆ Finset.range (B + 1) := by
-    intro x hx
-    simp only [List.mem_toFinset, Finset.mem_range] at *
-    have := h (B + 1) x hx
-    omega
-  have hc := Finset.card_le_card hs
-  rw [List.toFinset_card_of_nodup (hist_nodup _), hist_length, Finset.card_range] at hc
-  omega
-
-lemma next_bound (x y q : ℕ) (t : List ℕ) (P : Finset ℕ)
-    (hq : Nat.Prime q) (hP : ∀ p ∈ P, Nat.Prime p)
-    (hsub : x.primeFactors ⊆ P)
-    (hfresh : ∀ z ∈ x :: y :: t, ¬ q ∣ z) :
-    next (x :: y :: t) ≤ q * ∏ p ∈ P, p := by
-  classical
-  let R := ∏ p ∈ P, p
-  have hR : 0 < R := Finset.prod_pos (fun p hp => (hP p hp).pos)
-  have hqR : q * R ∉ x :: y :: t := by
-    intro h
-    exact hfresh _ h (dvd_mul_right _ _)
-  have hrad_le : (∏ p ∈ x.primeFactors, p) ≤ R := by
-    apply Nat.le_of_dvd hR
-    exact Finset.prod_dvd_prod_of_subset _ _ id hsub
-  simp only [next]
-  split
-  · have hnew : q * (∏ p ∈ x.primeFactors, p) ∉ x :: y :: t := by
-      intro h
-      exact hfresh _ h (dvd_mul_right _ _)
-    calc
-      lm _ _ ≤ q * (∏ p ∈ x.primeFactors, p) :=
-        lm_le _ _ _ (Nat.mul_pos hq.pos (radical_pos x)) (dvd_mul_left _ _) hnew
-      _ ≤ q * R := Nat.mul_le_mul_left _ hrad_le
-  · split
-    · exact unused_le _ _ (Nat.mul_pos hq.pos hR) hqR
-    · rename_i hne
-      have hn : (x.primeFactors.filter fun p => ¬p ∣ y).Nonempty := Finset.nonempty_iff_ne_empty.mpr hne
-      obtain ⟨p, hp⟩ := hn
-      have hpP : p ∈ P := hsub (Finset.mem_filter.mp hp).1
-      have hpdvd : p ∣ R := Finset.dvd_prod_of_mem id hpP
-      have hple : p ≤ R := Nat.le_of_dvd hR hpdvd
-      have hpprime := hP p hpP
-      have hnew : q * p ∉ x :: y :: t := by
-        intro h
-        exact hfresh _ h (dvd_mul_right _ _)
-      calc
-        sInf ((fun p => lm (x :: y :: t) p) ''
-            ((x.primeFactors.filter fun p => ¬p ∣ y) : Set ℕ))
-            ≤ lm (x :: y :: t) p := Nat.sInf_le ⟨p, hp, rfl⟩
-        _ ≤ q * p := lm_le _ _ _ (Nat.mul_pos hq.pos hpprime.pos) (dvd_mul_left _ _) hnew
-        _ ≤ q * R := Nat.mul_le_mul_left _ hple
-
-lemma infinitely_many_prime_factors (P : Finset ℕ) :
-    ∃ n x p, x ∈ hist n ∧ p ∈ x.primeFactors ∧ p ∉ P := by
-  classical
-  by_contra h
-  push_neg at h
-  let P' := P.filter Nat.Prime
-  have hs : ∀ n x, x ∈ hist n → x.primeFactors ⊆ P' := by
-    intro n x hx p hp
-    exact Finset.mem_filter.mpr ⟨h n x p hx hp, Nat.prime_of_mem_primeFactors hp⟩
-  obtain ⟨q, hqbound, hqprime⟩ := Nat.exists_infinite_primes (P'.sup id + 1)
-  have hqnot : q ∉ P' := by
-    intro hq
-    have hle : q ≤ P'.sup id := Finset.le_sup (f := id) hq
-    omega
-  have hfresh : ∀ n z, z ∈ hist n → ¬q ∣ z := by
-    intro n z hz hdiv
-    have hp : q ∈ z.primeFactors := Nat.mem_primeFactors.mpr
-      ⟨hqprime, hdiv, Nat.ne_of_gt (hist_positive n z hz)⟩
-    exact hqnot (hs n z hz hp)
-  let B := max 2 (q * ∏ p ∈ P', p)
-  have hall : ∀ n z, z ∈ hist n → z ≤ B := by
-    intro n
-    induction n with
-    | zero => intro z hz; simp [hist] at hz; rcases hz with rfl | rfl <;> simp [B]
-    | succ n ih =>
-      obtain ⟨x, y, t, hshape⟩ := hist_shape n
-      have hx : x ∈ hist n := by rw [hshape]; simp
-      have hnew : next (hist n) ≤ B := by
-        rw [hshape]
-        have hbound := next_bound x y q t P' hqprime
-          (fun p hp => (Finset.mem_filter.mp hp).2) (hs n x hx) (by simpa [hshape] using hfresh n)
-        exact le_trans hbound (le_max_right _ _)
-      intro z hz
-      simp only [hist, List.mem_cons] at hz
-      exact hz.elim (fun he => he ▸ hnew) (ih z)
-  obtain ⟨n, x, hx, hxgt⟩ := hist_unbounded B
-  exact (not_le_of_gt hxgt) (hall n x hx)
-
-lemma lm_at_first_prime (L : List ℕ) (p k : ℕ)
-    (hp : Nat.Prime p) (hk : 0 < k) (hcop : Nat.Coprime p k)
-    (hfresh : ∀ z ∈ L, ¬p ∣ z) (hdiv : p ∣ lm L k) :
-    lm L k = p * k := by
-  have hnew : p * k ∉ L := by
-    intro hz
-    exact hfresh _ hz (dvd_mul_right _ _)
-  have hupper : lm L k ≤ p * k :=
-    lm_le _ _ _ (Nat.mul_pos hp.pos hk) (dvd_mul_left _ _) hnew
-  have hlower : p * k ≤ lm L k := by
-    apply Nat.le_of_dvd (lm_spec L k hk).1
-    exact hcop.mul_dvd_of_dvd_of_dvd hdiv (lm_spec L k hk).2.1
-  omega
-
-lemma lm_self (L : List ℕ) (p : ℕ) (hp : 0 < p) (hnew : p ∉ L) :
-    lm L p = p := by
-  have hle := lm_le L p p hp (dvd_refl p) hnew
-  have hge := Nat.le_of_dvd (lm_spec L p hp).1 (lm_spec L p hp).2.1
-  omega
-
-lemma next_single_new_prime (x y p : ℕ) (t : List ℕ) (hp : 0 < p)
-    (hQ : x.primeFactors.filter (fun q => ¬q ∣ y) = {p})
-    (hne : x.primeFactors ≠ {p}) (hnew : p ∉ x :: y :: t) :
-    next (x :: y :: t) = p := by
-  classical
-  simp [next, hQ, Ne.symm hne, lm_self _ _ hp hnew]
-
-lemma next_after_prime_is_free (p x : ℕ) (t : List ℕ) (hp : Nat.Prime p)
-    (hdiv : p ∣ x) : next (p :: x :: t) = unused (p :: x :: t) := by
-  classical
-  simp [next, hp.primeFactors, hdiv, hp.ne_zero]
-
-lemma next_after_new_product (p k x y : ℕ) (t : List ℕ)
-    (hp : Nat.Prime p) (hk : 1 < k) (hkx : k ∣ x)
-    (hfresh : ∀ z ∈ x :: y :: t, ¬p ∣ z) :
-    next ((p * k) :: x :: y :: t) = p := by
-  classical
-  have hpx : ¬p ∣ x := hfresh x (by simp)
-  have hk0 : k ≠ 0 := by omega
-  have hpk : ¬p ∣ k := fun h => hpx (dvd_trans h hkx)
-  have hQ : (p*k).primeFactors.filter (fun r => ¬r ∣ x) = {p} := by
-    ext r
-    simp only [Finset.mem_filter, Nat.primeFactors_mul hp.ne_zero hk0,
-      hp.primeFactors, Finset.mem_union, Finset.mem_singleton]
-    constructor
-    · rintro ⟨hr | hr, hnot⟩
-      · exact hr
-      · exact False.elim (hnot (dvd_trans (Nat.dvd_of_mem_primeFactors hr) hkx))
-    · intro hr
-      subst r
-      exact ⟨Or.inl rfl, hpx⟩
-  have hne : (p*k).primeFactors ≠ {p} := by
-    obtain ⟨r, hr⟩ := (Nat.nonempty_primeFactors.mpr hk)
-    have hrx : r ∣ x := dvd_trans (Nat.dvd_of_mem_primeFactors hr) hkx
-    have hrp : r ≠ p := by
-      intro he
-      subst r
-      exact hpx hrx
-    intro he
-    have hrprod : r ∈ (p*k).primeFactors := by
-      rw [Nat.primeFactors_mul hp.ne_zero hk0]
-      exact Finset.mem_union.mpr (Or.inr hr)
-    rw [he] at hrprod
-    exact hrp (Finset.mem_singleton.mp hrprod)
-  have hnew : p ∉ (p*k) :: x :: y :: t := by
-    intro h
-    simp only [List.mem_cons] at h
-    rcases h with he | h
-    · have := hp.pos
-      nlinarith
-    · exact hfresh p (by simpa only [List.mem_cons] using h) (dvd_refl p)
-  exact next_single_new_prime (p*k) x p (y::t) hp.pos hQ hne hnew
-
-lemma hist_subset {n m : ℕ} (h : n ≤ m) : hist n ⊆ hist m := by
-  induction m with
-  | zero =>
-    have hn : n = 0 := by omega
-    subst n
-    exact List.Subset.refl _
-  | succ m ih =>
-    by_cases he : n = m + 1
-    · subst n; exact List.Subset.refl _
-    · have hn : n ≤ m := by omega
-      intro x hx
-      exact List.mem_cons_of_mem _ (ih hn hx)
-
-lemma hist_one_tail (n : ℕ) : ∃ x t, hist n = x :: t ∧ 1 ∈ t := by
-  induction n with
-  | zero => exact ⟨2, [1], rfl, by simp⟩
-  | succ n ih =>
-    obtain ⟨x, t, h, hone⟩ := ih
-    refine ⟨next (hist n), hist n, rfl, ?_⟩
-    rw [h]
-    exact List.mem_cons_of_mem _ hone
-
-lemma hist_head_gt_one (n x : ℕ) (t : List ℕ) (heq : hist n = x :: t) : 1 < x := by
-  have hpos := hist_positive n x (by rw [heq]; simp)
-  have hnod := hist_nodup n
-  rw [heq, List.nodup_cons] at hnod
-  obtain ⟨z, u, hz, hone⟩ := hist_one_tail n
-  rw [heq] at hz
-  cases hz
-  have hne : x ≠ 1 := by
-    intro h
-    subst x
-    exact hnod.1 hone
-  omega
-
-lemma new_prime_triggers_free (x y p : ℕ) (t : List ℕ) (hx : 1 < x)
-    (hp : Nat.Prime p) (hfresh : ∀ z ∈ x :: y :: t, ¬p ∣ z)
-    (hdiv : p ∣ next (x :: y :: t)) :
-    next (x :: y :: t) = unused (x :: y :: t) ∨
-      next (next (x :: y :: t) :: x :: y :: t) = p ∧
-      next (p :: next (x :: y :: t) :: x :: y :: t) =
-        unused (p :: next (x :: y :: t) :: x :: y :: t) := by
-  classical
-  let L := x :: y :: t
-  let Q := x.primeFactors.filter (fun r => ¬r ∣ y)
-  have hpx : ¬p ∣ x := hfresh x (by simp)
-  by_cases hfull : Q = x.primeFactors
-  · let k := ∏ r ∈ x.primeFactors, r
-    have hkx : k ∣ x := Nat.prod_primeFactors_dvd x
-    have hkpos : 0 < k := radical_pos x
-    have hk : 1 < k := by
-      obtain ⟨r, hr⟩ := Nat.nonempty_primeFactors.mpr hx
-      have hrd : r ∣ k := Finset.dvd_prod_of_mem id hr
-      have hrle : r ≤ k := Nat.le_of_dvd hkpos hrd
-      have hrprime := Nat.prime_of_mem_primeFactors hr
-      have := hrprime.two_le
-      omega
-    have hcop : Nat.Coprime p k := hp.coprime_iff_not_dvd.mpr (fun h => hpx (dvd_trans h hkx))
-    have hn : next L = lm L k := by
-      change (if Q = x.primeFactors then lm L k else
-        if Q = ∅ then unused L else sInf ((fun r => lm L r) '' (Q : Set ℕ))) = lm L k
-      rw [if_pos hfull]
-    have heq : next L = p*k := by
-      rw [hn] at hdiv ⊢
-      exact lm_at_first_prime L p k hp hkpos hcop hfresh hdiv
-    right
-    constructor
-    · change next (next L :: x :: y :: t) = p
-      rw [heq]
-      exact next_after_new_product p k x y t hp hk hkx hfresh
-    · change next (p :: next L :: x :: y :: t) = unused _
-      exact next_after_prime_is_free p (next L) (x::y::t) hp hdiv
-  · by_cases hempty : Q = ∅
-    · left
-      change (if Q = x.primeFactors then lm L (∏ r ∈ x.primeFactors, r) else
-        if Q = ∅ then unused L else sInf ((fun r => lm L r) '' (Q : Set ℕ))) = unused L
-      rw [if_neg hfull, if_pos hempty]
-    · have hne : Q.Nonempty := Finset.nonempty_iff_ne_empty.mpr hempty
-      have hs : ((fun r => lm L r) '' (Q : Set ℕ)).Nonempty := by
-        obtain ⟨r, hr⟩ := hne
-        exact ⟨_, r, hr, rfl⟩
-      have hn : next L = sInf ((fun r => lm L r) '' (Q : Set ℕ)) := by
-        change (if Q = x.primeFactors then lm L (∏ r ∈ x.primeFactors, r) else
-          if Q = ∅ then unused L else sInf ((fun r => lm L r) '' (Q : Set ℕ))) = _
-        rw [if_neg hfull, if_neg hempty]
-      obtain ⟨r, hr, hreq⟩ := Nat.sInf_mem hs
-      have hrx : r ∈ x.primeFactors := (Finset.mem_filter.mp hr).1
-      have hrprime := Nat.prime_of_mem_primeFactors hrx
-      have hrdvd : r ∣ x := Nat.dvd_of_mem_primeFactors hrx
-      have hpr : p ≠ r := by
-        intro he
-        subst r
-        exact hpx hrdvd
-      have hcop : Nat.Coprime p r := (Nat.coprime_primes hp hrprime).mpr hpr
-      have heq : next L = p*r := by
-        have hn' : next L = lm L r := hn.trans hreq.symm
-        rw [hn'] at hdiv ⊢
-        exact lm_at_first_prime L p r hp hrprime.pos hcop hfresh hdiv
-      right
-      constructor
-      · change next (next L :: x :: y :: t) = p
-        rw [heq]
-        exact next_after_new_product p r x y t hp hrprime.one_lt hrdvd hfresh
-      · change next (p :: next L :: x :: y :: t) = unused _
-        exact next_after_prime_is_free p (next L) (x::y::t) hp hdiv
-
-lemma free_steps_unbounded (N : ℕ) : ∃ n ≥ N, next (hist n) = unused (hist n) := by
-  classical
-  by_contra h
-  push_neg at h
-  let P := (hist N).toFinset.biUnion (fun z => z.primeFactors)
-  obtain ⟨n, x, p, hxn, hpx, hpP⟩ := infinitely_many_prime_factors P
-  have hp : Nat.Prime p := Nat.prime_of_mem_primeFactors hpx
-  have hp_not : ∀ z ∈ hist N, ¬p ∣ z := by
-    intro z hz hd
-    apply hpP
-    apply Finset.mem_biUnion.mpr
-    exact ⟨z, List.mem_toFinset.mpr hz,
-      Nat.mem_primeFactors.mpr ⟨hp, hd, Nat.ne_of_gt (hist_positive N z hz)⟩⟩
-  have hn : N ≤ n := by
-    by_contra hnn
-    have hxN : x ∈ hist N := hist_subset (by omega : n ≤ N) hxn
-    exact hp_not x hxN (Nat.dvd_of_mem_primeFactors hpx)
-  have hpreserve : ∀ j, N ≤ j → ∀ z ∈ hist j, ¬p ∣ z := by
+lemma new_prime (N : ℕ) : ∃ p j, N ≤ j ∧ p.Prime ∧ p ∣ next (hist j) ∧ ∀ z ∈ hist j, ¬p ∣ z := by
+  by_contra! h
+  have hR : 0 < (hist N).prod := List.prod_pos (hist_pos_nodup N).1
+  have key : ∀ j ≥ N, ∀ z ∈ hist j, ∀ p, p.Prime → p ∣ z → p ∣ (hist N).prod := by
     intro j hj
     induction j, hj using Nat.le_induction with
-    | base => exact hp_not
+    | base => exact fun z hz _ _ hd => hd.trans (List.dvd_prod hz)
     | succ j hj ih =>
-      intro z hz
-      simp only [hist, List.mem_cons] at hz
-      rcases hz with he | hz
-      · subst z
-        intro hd
-        obtain ⟨a, b, t, heq⟩ := hist_shape j
-        have ha : 1 < a := hist_head_gt_one j a (b::t) heq
-        have htrigger := new_prime_triggers_free a b p t ha hp (by simpa [heq] using ih)
-          (by simpa [heq] using hd)
-        rcases htrigger with hnow | ⟨hone, htwo⟩
-        · apply h j hj
-          simpa [heq] using hnow
-        · have hfuture : next (hist (j+2)) = unused (hist (j+2)) := by
-            simp only [hist]
-            rw [heq]
-            rw [hone]
-            exact htwo
-          exact h (j+2) (by omega) hfuture
-      · exact ih z hz
-  exact hpreserve n hn x hxn (Nat.dvd_of_mem_primeFactors hpx)
-
-lemma next_injective : Function.Injective (fun n => next (hist n)) := by
-  intro n m he
-  change next (hist n) = next (hist m) at he
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have hm : next (hist n) ∈ hist m :=
-      hist_subset (by omega : n + 1 ≤ m) (by simp [hist])
-    obtain ⟨x, y, t, hh⟩ := hist_shape m
-    have hn : next (hist m) ∉ hist m := by rw [hh]; exact (next_spec x y t).2
-    exact hn (he ▸ hm)
-  · have hn : next (hist m) ∈ hist n :=
-      hist_subset (by omega : m + 1 ≤ n) (by simp [hist])
-    obtain ⟨x, y, t, hh⟩ := hist_shape n
-    have hm : next (hist n) ∉ hist n := by rw [hh]; exact (next_spec x y t).2
-    exact hm (he.symm ▸ hn)
-
-lemma every_positive_in_history
-    (hfree : ∀ N, ∃ n ≥ N, next (hist n) = unused (hist n))
-    (m : ℕ) (hm : 0 < m) : ∃ n, m ∈ hist n := by
-  classical
-  let S : Set ℕ := {n | next (hist n) = unused (hist n)}
-  have hS : S.Infinite := Set.infinite_of_forall_exists_gt (by
-    intro N
-    obtain ⟨n, hn, he⟩ := hfree (N+1)
-    exact ⟨n, he, by omega⟩)
-  have hI : ((fun n => next (hist n)) '' S).Infinite := hS.image next_injective.injOn
-  obtain ⟨z, ⟨n, hn, rfl⟩, hlarge⟩ := hI.exists_gt m
-  change m < next (hist n) at hlarge
-  by_contra h
-  push_neg at h
-  have hle : unused (hist n) ≤ m := unused_le _ _ hm (h n)
-  change next (hist n) = unused (hist n) at hn
-  rw [← hn] at hle
+      refine List.forall_mem_cons.mpr ⟨fun p hp hd => ?_, ih⟩
+      obtain ⟨z, hz, hpz⟩ := h p j hj hp hd
+      exact ih z hz p hp hpz
+  obtain ⟨q, hq, hqp⟩ := Nat.exists_infinite_primes ((hist N).prod + 1)
+  obtain ⟨_, ⟨n, rfl⟩, hlt⟩ := (Set.infinite_range_of_injective
+    (f_injective.comp (add_left_injective (N+2)))).exists_gt (q * (hist N).prod)
+  have hn : N ≤ n + N := Nat.le_add_left _ _
+  obtain ⟨k, hk, hkx, e⟩ := next_hist (n+N)
+  have hkR := hkx.trans <| Finset.prod_primes_dvd _
+    (fun p hp => (Nat.prime_of_mem_primeFactors hp).prime)
+    fun p hp => key _ hn _ (by simp [hist_shape]) p (Nat.prime_of_mem_primeFactors hp)
+      (Nat.dvd_of_mem_primeFactors hp)
+  refine not_le_of_gt hlt ((e.trans_le (Nat.sInf_le ⟨Nat.mul_pos hqp.pos hk, dvd_mul_left _ _, fun c => ?_⟩)).trans
+    (Nat.mul_le_mul_left q (Nat.le_of_dvd hR hkR)))
+  have := Nat.le_of_dvd hR (key _ hn _ c q hqp (dvd_mul_right _ _))
   omega
 
-lemma hist_reverse_prefix {n m : ℕ} (h : n ≤ m) :
-    ∃ t, (hist m).reverse = (hist n).reverse ++ t := by
-  induction m, h using Nat.le_induction with
-  | base => exact ⟨[], by simp⟩
-  | succ m hm ih =>
-    obtain ⟨t, ht⟩ := ih
-    exact ⟨t ++ [next (hist m)], by simp [hist, ht, List.append_assoc]⟩
+lemma free_steps (N : ℕ) : ∃ n ≥ N, next (hist n) = unused (hist n) := by
+  by_contra! h
+  obtain ⟨p, j, hj, hp, hd, hfresh⟩ := new_prime N
+  obtain ⟨k, hk, hkx, e⟩ := next_hist j
+  have hka := hkx.trans (Nat.prod_primeFactors_dvd _)
+  have hk1 : k ≠ 1 := fun c => h j hj (by rw [e, c, unused_eq])
+  have hpa : ¬p ∣ f (j+1) := hfresh _ (by simp [hist_shape])
+  have hN : next (hist j) = p * k := by
+    rw [e] at hd ⊢
+    exact lm_eq hk (Nat.mul_pos hp.pos hk) (dvd_mul_left _ _) (fun c => hfresh _ c (dvd_mul_right _ _))
+      ((hp.coprime_iff_not_dvd.mpr fun c => hpa (c.trans hka)).mul_dvd_of_dvd_of_dvd hd (lm_spec _ _ hk).2.1)
+  have h1 : next (hist (j+1)) = p := by
+    have hQ : (p*k).primeFactors.filter (fun r => ¬r ∣ f (j+1)) = {p} := by
+      rw [Nat.primeFactors_mul hp.ne_zero hk.ne', Finset.filter_union, hp.primeFactors, Finset.filter_singleton,
+        if_pos hpa, Finset.filter_false_of_mem fun r hr c => c ((Nat.dvd_of_mem_primeFactors hr).trans hka),
+        Finset.union_empty]
+    have hne : {p} ≠ (p*k).primeFactors := fun c => by
+      obtain ⟨r, hr⟩ := Nat.nonempty_primeFactors.mpr (show 1 < k by omega)
+      have := Nat.primeFactors_mono (dvd_mul_left k p) (Nat.mul_pos hp.pos hk).ne' hr
+      rw [← c, Finset.mem_singleton] at this
+      exact hpa (this ▸ (Nat.dvd_of_mem_primeFactors hr).trans hka)
+    have hnew : p ∉ (p*k) :: hist j :=
+      List.not_mem_cons_of_ne_of_not_mem (fun c => hk1 ((mul_eq_left₀ hp.ne_zero).mp c.symm))
+        fun c => hfresh _ c dvd_rfl
+    change next (next (hist j) :: hist j) = p
+    rw [hN]
+    rw [hist_shape] at hnew ⊢
+    simp [next, hQ, hne]
+    exact lm_eq hp.pos hp.pos dvd_rfl hnew (lm_spec _ _ hp.pos).2.1
+  refine h (j+2) (by omega) ?_
+  rw [show hist (j+2) = p :: (p*k) :: hist j by rw [← hN, ← h1]; rfl]
+  simp [next, hp.primeFactors]
 
-lemma a_eq_history {n m : ℕ} (hn : 1 ≤ n) (hnm : n ≤ m) :
-    a n = ((hist m).reverse).getD (n-1) 0 := by
-  obtain ⟨t, ht⟩ := hist_reverse_prefix hnm
-  rw [ht, List.getD_append]
-  · rfl
-  · simp only [List.length_reverse, hist_length]
-    omega
-
-lemma sequence_injective_positive {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
-    (he : a n = a m) : n = m := by
-  let j := max n m
-  have hnJ : n ≤ j := le_max_left _ _
-  have hmJ : m ≤ j := le_max_right _ _
-  have h1 : n - 1 < (hist j).reverse.length := by simp [hist_length]; omega
-  have h2 : m - 1 < (hist j).reverse.length := by simp [hist_length]; omega
-  rw [a_eq_history hn hnJ, a_eq_history hm hmJ,
-    List.getD_eq_getElem _ _ h1, List.getD_eq_getElem _ _ h2] at he
-  have hh : (hist j).reverse.Nodup := List.nodup_reverse.mpr (hist_nodup j)
-  have hi := (List.Nodup.getElem_inj_iff hh).mp he
-  omega
-
-lemma history_element_in_sequence (m z : ℕ) (hz : z ∈ hist m) :
-    ∃ n, 1 ≤ n ∧ a n = z := by
-  have hz' : z ∈ (hist m).reverse := by simpa using hz
-  obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.mp hz'
-  let n := i + 1
-  have hn : n ≤ m + 2 := by
-    simp only [List.length_reverse, hist_length] at hi
-    dsimp [n]; omega
-  refine ⟨n, by dsimp [n]; omega, ?_⟩
-  rw [a_eq_history (by dsimp [n]; omega) hn]
-  obtain ⟨t, ht⟩ := hist_reverse_prefix (show m ≤ m+2 by omega)
-  rw [ht]
-  dsimp [n]
-  rw [List.getD_append _ _ _ _ hi]
-  rw [List.getD_eq_getElem _ _ hi]
-  simpa [n] using he
-
+lemma every_positive (m : ℕ) (hm : 0 < m) : ∃ n, m ∈ hist n := by
+  by_contra! h
+  have hS : {n | next (hist n) = unused (hist n)}.Infinite := Set.infinite_of_forall_exists_gt fun N =>
+    let ⟨n, hn, he⟩ := free_steps (N+1); ⟨n, he, hn⟩
+  obtain ⟨_, ⟨n, hn, rfl⟩, hlt⟩ := (hS.image (f_injective.comp (add_left_injective 2)).injOn).exists_gt m
+  exact not_le_of_gt hlt (hn.out.trans_le (Nat.sInf_le ⟨hm, h n⟩))
 
 end A358267Proof
 
-open OMA.S_oeis_a358267 A358267Proof
-
+open OMA.S_oeis_a358267 A358267Proof in
 theorem OMA.solution : type_of% @OMA.S_oeis_a358267.main := by
+  have ha (i) : a (i+1) = f i := by simp [a, hist_eq, List.getElem?_range (by omega : i < i+1+2)]
   intro m hm
-  obtain ⟨j, hj⟩ := every_positive_in_history free_steps_unbounded m hm
-  obtain ⟨n, hn, he⟩ := history_element_in_sequence j m hj
-  refine ⟨n, ⟨hn, he⟩, ?_⟩
-  intro k hk
-  exact sequence_injective_positive hk.1 hn (hk.2.trans he.symm)
-
-
+  obtain ⟨j, hj⟩ := every_positive m hm
+  rw [hist_eq, List.mem_reverse, List.mem_map] at hj
+  obtain ⟨i, -, rfl⟩ := hj
+  refine ⟨i+1, ⟨by omega, ha i⟩, fun k ⟨hk, he⟩ => ?_⟩
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hk
+  rw [f_injective ((ha k).symm.trans he)]
