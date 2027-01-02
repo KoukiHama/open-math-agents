@@ -70,10 +70,13 @@ theorem main : H1 → H2 → H3 → H4 →
       omega
   by_cases hlow : m ≤ 21
   · exact False.elim (h1 x y hxy hd hlow)
+  have h22 : 22 ≤ m := Nat.succ_le_of_lt (show 21 < m from lt_of_not_ge hlow)
   by_cases hmid : m ≤ 26
-  · exact False.elim (h2 x y hxy hd (by omega) hmid)
+  · exact False.elim (h2 x y hxy hd h22 hmid)
+  have h27 : 27 ≤ m := Nat.succ_le_of_lt (show 26 < m from lt_of_not_ge hmid)
   by_cases hknown : m ≤ 30
-  · exact h3 x y hxy hd (by omega) hknown
-  · exact False.elim (h4 x y hxy hd (by omega) hm)
+  · exact h3 x y hxy hd h27 hknown
+  · have h31 : 31 ≤ m := Nat.succ_le_of_lt (show 30 < m from lt_of_not_ge hknown)
+    exact False.elim (h4 x y hxy hd h31 hm)
 
 end OMA.R_are_there_exactly_two_binary_8_deck_collisions_at_length_67_p_0063_R2
