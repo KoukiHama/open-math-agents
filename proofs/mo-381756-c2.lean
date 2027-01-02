@@ -1,217 +1,222 @@
 import OMAStatements.S_mo_381756_c2
 import Mathlib
 
-open Finset Polynomial OMA.S_mo_381756_c2
-open scoped Classical
+/-!
+Credit: @asieke (reusing the Kummer p-adic valuation step from the merged v1 `mo-381756` proof)
+-/
 
-namespace OMA.P_mo_381756_c2
+open Finset Polynomial SimpleGraph
+open OMA.S_mo_381756_c2
 
-private lemma numComponents_empty {V : Type} [Fintype V] [DecidableEq V] :
-    numComponents (∅ : Finset (Sym2 V)) = Fintype.card V := by
-  unfold numComponents
-  have heq : spanningSubgraph (∅ : Finset (Sym2 V)) = ⊥ := by
-    ext u v; simp [spanningSubgraph]
-  rw [heq]
-  have e : (⊥ : SimpleGraph V).ConnectedComponent ≃ V := {
-    toFun := Quot.lift id (fun u v h => by
-      obtain ⟨w⟩ := h
-      cases w with
-      | nil => rfl
-      | cons hadj _ => exact hadj.elim)
-    invFun := (⊥ : SimpleGraph V).connectedComponentMk
-    left_inv := fun x => by
-      induction x using SimpleGraph.ConnectedComponent.ind with
-      | _ v => rfl
-    right_inv := fun _ => rfl
-  }
-  rw [Nat.card_congr e, Nat.card_eq_fintype_card]
+private lemma reachable_iff_deleteEdges_singleton {V : Type} (H : SimpleGraph V)
+    {u v : V} (huv : H.Adj u v) (x y : V) :
+    H.Reachable x y ↔
+      (H.deleteEdges {s(u, v)}).Reachable x y ∨
+      ((H.deleteEdges {s(u, v)}).Reachable x u ∧ (H.deleteEdges {s(u, v)}).Reachable v y) ∨
+      ((H.deleteEdges {s(u, v)}).Reachable x v ∧ (H.deleteEdges {s(u, v)}).Reachable u y) := by
+  set H' := H.deleteEdges {s(u, v)}
+  constructor
+  · rintro ⟨p⟩
+    induction p with
+    | nil => exact Or.inl (.refl _)
+    | @cons a b c hab p' ih =>
+      by_cases he : s(a, b) = s(u, v)
+      · rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · rcases ih with hvc | ⟨_, hvc⟩ | ⟨_, huc⟩
+          · exact Or.inr (Or.inl ⟨.refl _, hvc⟩)
+          · exact Or.inr (Or.inl ⟨.refl _, hvc⟩)
+          · exact Or.inl huc
+        · rcases ih with huc | ⟨_, hvc⟩ | ⟨_, huc⟩
+          · exact Or.inr (Or.inr ⟨.refl _, huc⟩)
+          · exact Or.inl hvc
+          · exact Or.inr (Or.inr ⟨.refl _, huc⟩)
+      · have hab' : H'.Reachable a b :=
+          SimpleGraph.Adj.reachable (by simp [H', SimpleGraph.deleteEdges_adj, hab, he])
+        rcases ih with hbc | ⟨hbu, hvc⟩ | ⟨hbv, huc⟩
+        · exact Or.inl (hab'.trans hbc)
+        · exact Or.inr (Or.inl ⟨hab'.trans hbu, hvc⟩)
+        · exact Or.inr (Or.inr ⟨hab'.trans hbv, huc⟩)
+  · have hle : H' ≤ H := SimpleGraph.deleteEdges_le _
+    rintro (hxy | ⟨hxu, hvy⟩ | ⟨hxv, huy⟩)
+    · exact hxy.mono hle
+    · exact (hxu.mono hle).trans (huv.reachable.trans (hvy.mono hle))
+    · exact (hxv.mono hle).trans (huv.symm.reachable.trans (huy.mono hle))
 
-private lemma not_reachable_of_acyclic {V : Type} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : G.IsAcyclic)
-    {A : Finset (Sym2 V)} (hAG : A ⊆ G.edgeFinset)
-    {u v : V} (hadj : G.Adj u v) (hnot : s(u, v) ∉ A) :
-    ¬ (spanningSubgraph A).Reachable u v := by
-  intro hreach
-  obtain ⟨w⟩ := hreach
-  have hle : spanningSubgraph A ≤ G := by
+private lemma card_connectedComponent_deleteEdges_bridge {V : Type} [Fintype V]
+    (H : SimpleGraph V) {u v : V} (huv : H.Adj u v) (hbr : H.IsBridge s(u, v)) :
+    Nat.card H.ConnectedComponent + 1 =
+      Nat.card (H.deleteEdges {s(u, v)}).ConnectedComponent := by
+  classical
+  set H' := H.deleteEdges {s(u, v)}
+  have : Finite H.ConnectedComponent :=
+    Finite.of_surjective H.connectedComponentMk (fun c => ConnectedComponent.ind (fun w => ⟨w, rfl⟩) c)
+  have : Finite H'.ConnectedComponent :=
+    Finite.of_surjective H'.connectedComponentMk (fun c => ConnectedComponent.ind (fun w => ⟨w, rfl⟩) c)
+  let : Fintype H.ConnectedComponent := Fintype.ofFinite H.ConnectedComponent
+  let : Fintype H'.ConnectedComponent := Fintype.ofFinite H'.ConnectedComponent
+  let f : H'.ConnectedComponent → H.ConnectedComponent :=
+    ConnectedComponent.map (Hom.ofLE (SimpleGraph.deleteEdges_le _))
+  set cu := H'.connectedComponentMk u
+  set cv := H'.connectedComponentMk v
+  have hne : cu ≠ cv := by
+    intro h
+    exact (SimpleGraph.isBridge_iff.mp hbr) (ConnectedComponent.eq.mp h)
+  have hfeq : f cu = f cv := by
+    simp only [f, cu, cv, ConnectedComponent.map_mk, Hom.ofLE_apply]
+    exact ConnectedComponent.sound huv.reachable
+  have hf_iff : ∀ a b : H'.ConnectedComponent,
+      f a = f b ↔ a = b ∨ (a = cu ∧ b = cv) ∨ (a = cv ∧ b = cu) := by
+    intro a b
+    refine ConnectedComponent.ind (fun x => ConnectedComponent.ind (fun y => ?_) b) a
+    simp only [f, cu, cv, ConnectedComponent.map_mk, Hom.ofLE_apply, ConnectedComponent.eq]
+    rw [reachable_iff_deleteEdges_singleton H huv x y]
+    exact ⟨by rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
+              · exact Or.inl h
+              · exact Or.inr (Or.inl ⟨h1, h2.symm⟩)
+              · exact Or.inr (Or.inr ⟨h1, h2.symm⟩),
+           by rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
+              · exact Or.inl h
+              · exact Or.inr (Or.inl ⟨h1, h2.symm⟩)
+              · exact Or.inr (Or.inr ⟨h1, h2.symm⟩)⟩
+  let g : {a : H'.ConnectedComponent // ¬ a = cv} → H.ConnectedComponent := fun a => f a.1
+  have hg_inj : Function.Injective g := by
     intro a b hab
-    exact SimpleGraph.mem_edgeFinset.mp (hAG hab.1)
-  let p := w.toPath
-  let pG : G.Walk u v := p.1.map (SimpleGraph.Hom.ofLE hle)
-  have hpG_not : s(u, v) ∉ pG.edges := by
-    intro hmem
-    rw [SimpleGraph.Walk.edges_map] at hmem
-    obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
-    have he' : e = s(u, v) := by
-      induction e using Sym2.ind with
-      | _ a b => exact heq
-    subst he'
-    have hmemA : s(u, v) ∈ A := (p.1.edges_subset_edgeSet he).1
-    exact hnot hmemA
-  have hpG_path : pG.IsPath := p.2.map (f := SimpleGraph.Hom.ofLE hle) Function.injective_id
-  have h1_path : (SimpleGraph.Walk.cons hadj SimpleGraph.Walk.nil).IsPath :=
-    SimpleGraph.Walk.IsPath.cons SimpleGraph.Walk.IsPath.nil (by simp [hadj.ne])
-  have heq : pG = SimpleGraph.Walk.cons hadj SimpleGraph.Walk.nil :=
-    congrArg Subtype.val (hG.path_unique ⟨pG, hpG_path⟩ ⟨_, h1_path⟩)
-  exact hpG_not (by rw [heq]; simp)
+    have h := (hf_iff a.1 b.1).mp hab
+    rcases h with h1 | ⟨_, h2⟩ | ⟨h1, _⟩
+    · exact Subtype.ext h1
+    · exact absurd h2 b.2
+    · exact absurd h1 a.2
+  have hg_surj : Function.Surjective g := by
+    intro y
+    refine ConnectedComponent.ind (fun w => ?_) y
+    by_cases h : H'.connectedComponentMk w = cv
+    · refine ⟨⟨cu, hne⟩, ?_⟩
+      change f cu = H.connectedComponentMk w
+      rw [hfeq, ← h]
+      simp [f, ConnectedComponent.map_mk]
+    · refine ⟨⟨H'.connectedComponentMk w, h⟩, ?_⟩
+      simp [g, f, ConnectedComponent.map_mk]
+  have hcard1 : Fintype.card {a : H'.ConnectedComponent // ¬ a = cv} =
+      Fintype.card H.ConnectedComponent :=
+    Fintype.card_congr (Equiv.ofBijective g ⟨hg_inj, hg_surj⟩)
+  rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
+  have hcompl := Fintype.card_subtype_compl (fun a : H'.ConnectedComponent => a = cv)
+  have huniq : Fintype.card {a : H'.ConnectedComponent // a = cv} = 1 :=
+    Fintype.card_unique
+  have hpos : 1 ≤ Fintype.card H'.ConnectedComponent :=
+    Fintype.card_pos_iff.mpr ⟨cv⟩
+  omega
 
-private lemma numComponents_insert {V : Type} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : G.IsAcyclic)
-    {A : Finset (Sym2 V)} {e : Sym2 V} (he : e ∉ A) (hsub : insert e A ⊆ G.edgeFinset) :
-    numComponents (insert e A) + 1 = numComponents A := by
-  induction e using Sym2.ind with
-  | _ u v =>
-    have heG : s(u, v) ∈ G.edgeFinset := hsub (Finset.mem_insert_self _ _)
-    have hadj : G.Adj u v := SimpleGraph.mem_edgeFinset.mp heG
-    have hAG : A ⊆ G.edgeFinset := (Finset.subset_insert _ _).trans hsub
-    have hnr : ¬ (spanningSubgraph A).Reachable u v := not_reachable_of_acyclic hG hAG hadj he
-    let H := spanningSubgraph A
-    let H' := spanningSubgraph (insert s(u, v) A)
-    let _ : Fintype H.ConnectedComponent := Fintype.ofFinite _
-    let _ : Fintype H'.ConnectedComponent := Fintype.ofFinite _
-    have hle : H ≤ H' := by
-      intro a b hab
-      exact ⟨Finset.mem_insert_of_mem hab.1, hab.2⟩
-    let φ : H.ConnectedComponent → H'.ConnectedComponent :=
-      SimpleGraph.ConnectedComponent.map (SimpleGraph.Hom.ofLE hle)
-    have hsurj : Function.Surjective φ := by
-      intro c
-      induction c using SimpleGraph.ConnectedComponent.ind with
-      | _ x => exact ⟨H.connectedComponentMk x, rfl⟩
-    have hne_uv : H.connectedComponentMk u ≠ H.connectedComponentMk v := by
-      intro heq; exact hnr (SimpleGraph.ConnectedComponent.eq.mp heq)
-    have hφ_uv : φ (H.connectedComponentMk u) = φ (H.connectedComponentMk v) := by
-      apply SimpleGraph.ConnectedComponent.eq.mpr
-      exact SimpleGraph.Adj.reachable ⟨Finset.mem_insert_self _ _, hadj.ne⟩
-    have hreach_iff : ∀ a b : V, H'.Reachable a b ↔
-        H.Reachable a b ∨ (H.Reachable a u ∧ H.Reachable v b) ∨ (H.Reachable a v ∧ H.Reachable u b) := by
-      intro a b
+private lemma acyclic_card_components_add_edges {V : Type} [Fintype V] [DecidableEq V] :
+    ∀ (m : ℕ) (H : SimpleGraph V) [Fintype H.edgeSet],
+      H.IsAcyclic → H.edgeFinset.card = m →
+      Nat.card H.ConnectedComponent + m = Fintype.card V := by
+  intro m
+  induction m with
+  | zero =>
+    intro H _ _ hm
+    have hempty : H.edgeSet = ∅ := by
+      ext e
+      simp only [Set.mem_empty_iff_false, iff_false]
+      intro he
+      have hmem : e ∈ H.edgeFinset := (SimpleGraph.mem_edgeFinset).mpr he
+      rw [Finset.card_eq_zero.mp hm] at hmem
+      exact Finset.notMem_empty e hmem
+    have hbij : Function.Bijective H.connectedComponentMk := by
       constructor
-      · intro hr
-        obtain ⟨w⟩ := hr
-        induction w with
-        | nil => exact Or.inl (SimpleGraph.Reachable.refl _)
-        | @cons x y z hxy _ ih =>
-          have hstep : H.Reachable x y ∨ (x = u ∧ y = v) ∨ (x = v ∧ y = u) := by
-            rcases Finset.mem_insert.mp hxy.1 with heq | hmemA
-            · rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-              · exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-              · exact Or.inr (Or.inr ⟨rfl, rfl⟩)
-            · exact Or.inl (SimpleGraph.Adj.reachable ⟨hmemA, hxy.2⟩)
-          rcases hstep with hxyH | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · rcases ih with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-            · exact Or.inl (hxyH.trans h)
-            · exact Or.inr (Or.inl ⟨hxyH.trans h1, h2⟩)
-            · exact Or.inr (Or.inr ⟨hxyH.trans h1, h2⟩)
-          · rcases ih with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-            · exact Or.inr (Or.inl ⟨SimpleGraph.Reachable.refl _, h⟩)
-            · exact Or.inl (h1.symm.trans h2)
-            · exact Or.inl h2
-          · rcases ih with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-            · exact Or.inr (Or.inr ⟨SimpleGraph.Reachable.refl _, h⟩)
-            · exact Or.inl h2
-            · exact Or.inl (h1.symm.trans h2)
-      · have huv' : H'.Adj u v := ⟨Finset.mem_insert_self _ _, hadj.ne⟩
-        rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
-        · exact h.map (SimpleGraph.Hom.ofLE hle)
-        · exact (h1.map (SimpleGraph.Hom.ofLE hle)).trans
-            (huv'.reachable.trans (h2.map (SimpleGraph.Hom.ofLE hle)))
-        · exact (h1.map (SimpleGraph.Hom.ofLE hle)).trans
-            (huv'.symm.reachable.trans (h2.map (SimpleGraph.Hom.ofLE hle)))
-    -- φ restricts to a bijection on {c : H.ConnectedComponent // c ≠ H.connectedComponentMk v}
-    let S := (Finset.univ : Finset H.ConnectedComponent).erase (H.connectedComponentMk v)
-    have hcard_eq : S.card = Fintype.card H'.ConnectedComponent := by
-      rw [← Finset.card_univ]
-      refine Finset.card_bij (fun c _ => φ c) (fun _ _ => Finset.mem_univ _) ?_ ?_
-      · intro c1 hc1 c2 hc2 heq
-        have hc1v : c1 ≠ H.connectedComponentMk v := (Finset.mem_erase.mp hc1).1
-        have hc2v : c2 ≠ H.connectedComponentMk v := (Finset.mem_erase.mp hc2).1
-        induction c1 using SimpleGraph.ConnectedComponent.ind with
-        | _ a =>
-          induction c2 using SimpleGraph.ConnectedComponent.ind with
-          | _ b =>
-            have hr : H'.Reachable a b := SimpleGraph.ConnectedComponent.eq.mp heq
-            rcases (hreach_iff a b).mp hr with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-            · exact SimpleGraph.ConnectedComponent.eq.mpr h
-            · exact absurd (SimpleGraph.ConnectedComponent.eq.mpr h2.symm) hc2v
-            · exact absurd (SimpleGraph.ConnectedComponent.eq.mpr h1) hc1v
-      · intro c' _
-        obtain ⟨c, rfl⟩ := hsurj c'
-        by_cases hcv : c = H.connectedComponentMk v
-        · subst hcv
-          refine ⟨H.connectedComponentMk u, Finset.mem_erase.mpr ⟨hne_uv, Finset.mem_univ _⟩, hφ_uv⟩
-        · exact ⟨c, Finset.mem_erase.mpr ⟨hcv, Finset.mem_univ _⟩, rfl⟩
-    unfold numComponents
-    rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, ← hcard_eq]
-    have := Finset.card_erase_add_one (Finset.mem_univ (H.connectedComponentMk v))
-    simpa [S] using this
-
-private lemma numComponents_add_card {V : Type} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] (hG : G.IsAcyclic)
-    (A : Finset (Sym2 V)) (hAG : A ⊆ G.edgeFinset) :
-    numComponents A + A.card = Fintype.card V := by
-  induction A using Finset.induction_on with
-  | empty => simpa using numComponents_empty
-  | @insert e s he ih =>
-    have hsG : s ⊆ G.edgeFinset := (Finset.subset_insert _ _).trans hAG
-    have h1 := numComponents_insert hG he hAG
-    have h2 := ih hsG
-    rw [Finset.card_insert_of_notMem he]
-    omega
-
-private lemma chromaticPoly_forest {V : Type} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (hG : G.IsAcyclic) :
-    chromaticPoly G = X ^ Nat.card G.ConnectedComponent * (X - 1) ^ G.edgeFinset.card := by
-  have hfull : spanningSubgraph G.edgeFinset = G := by
-    ext u v
-    simp only [spanningSubgraph, SimpleGraph.fromEdgeSet_adj, Finset.mem_coe,
-      SimpleGraph.mem_edgeFinset]
-    exact ⟨fun h => h.1, fun h => ⟨h, h.ne⟩⟩
-  have hc : numComponents G.edgeFinset = Nat.card G.ConnectedComponent := by
-    unfold numComponents; rw [hfull]
-  have hV : Nat.card G.ConnectedComponent + G.edgeFinset.card = Fintype.card V := by
-    rw [← hc]; exact numComponents_add_card hG G.edgeFinset Subset.rfl
-  unfold chromaticPoly
-  have hterm : ∀ A ∈ G.edgeFinset.powerset,
-      (-1 : ℤ[X]) ^ A.card * X ^ numComponents A =
-      X ^ Nat.card G.ConnectedComponent * ((-1 : ℤ[X]) ^ A.card * X ^ (G.edgeFinset.card - A.card)) := by
-    intro A hA
-    have hAG : A ⊆ G.edgeFinset := Finset.mem_powerset.mp hA
-    have hAcard : A.card ≤ G.edgeFinset.card := Finset.card_le_card hAG
-    have hnc := numComponents_add_card hG A hAG
-    have hexp : numComponents A = Nat.card G.ConnectedComponent + (G.edgeFinset.card - A.card) := by omega
-    rw [hexp, pow_add]; ring
-  rw [Finset.sum_congr rfl hterm, ← Finset.mul_sum]
-  congr 1
-  have hprod := Finset.prod_add (fun _ : Sym2 V => (-1 : ℤ[X])) (fun _ : Sym2 V => X) G.edgeFinset
-  simp only [Finset.prod_const] at hprod
-  have hsub : (-1 : ℤ[X]) + X = X - 1 := by ring
-  rw [hsub] at hprod
-  rw [hprod]
-  apply Finset.sum_congr rfl
-  intro A hA
-  have hAG : A ⊆ G.edgeFinset := Finset.mem_powerset.mp hA
-  rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hAG]
-
-end OMA.P_mo_381756_c2
+      · intro x y hxy
+        rcases ConnectedComponent.eq.mp hxy with ⟨p⟩
+        cases p with
+        | nil => rfl
+        | cons hab _ =>
+          have : s(x, _) ∈ H.edgeSet := hab
+          rw [hempty] at this
+          exact this.elim
+      · intro c
+        exact ConnectedComponent.ind (fun v => ⟨v, rfl⟩) c
+    rw [add_zero, (Nat.card_congr (Equiv.ofBijective _ hbij)).symm, Nat.card_eq_fintype_card]
+  | succ m ih =>
+    intro H _ hH hm
+    classical
+    have hne : H.edgeFinset.Nonempty := Finset.card_pos.mp (by omega)
+    rcases hne with ⟨e, he⟩
+    induction e using Sym2.ind with
+    | _ u v =>
+      have he_set : s(u, v) ∈ H.edgeSet := (SimpleGraph.mem_edgeFinset).mp he
+      have huv : H.Adj u v := he_set
+      have hbr : H.IsBridge s(u, v) := (SimpleGraph.isAcyclic_iff_forall_isBridge.mp hH) he_set
+      set H' := H.deleteEdges {s(u, v)}
+      have hH' : H'.IsAcyclic := hH.anti (SimpleGraph.deleteEdges_le _)
+      have hcard' : H'.edgeFinset.card = m := by
+        have hfin : H'.edgeFinset = H.edgeFinset.erase s(u, v) := by
+          ext x
+          simp only [H', SimpleGraph.mem_edgeFinset, SimpleGraph.edgeSet_deleteEdges,
+            Set.mem_sdiff, Set.mem_singleton_iff, Finset.mem_erase, and_comm]
+        rw [hfin, Finset.card_erase_of_mem he, hm]
+        omega
+      have hstep : Nat.card H.ConnectedComponent + 1 = Nat.card H'.ConnectedComponent :=
+        card_connectedComponent_deleteEdges_bridge H huv hbr
+      have hih := ih H' hH' hcard'
+      omega
 
 theorem OMA.solution : type_of% @OMA.S_mo_381756_c2.main := by
   intro V _ _ G _ hG
   dsimp only
-  have hpoly := OMA.P_mo_381756_c2.chromaticPoly_forest G hG
-  refine ⟨hpoly, ?_⟩
+  set c := Nat.card G.ConnectedComponent
+  set n := G.edgeFinset.card
+  have hG_euler : c + n = Fintype.card V :=
+    acyclic_card_components_add_edges n G hG rfl
+  have hchrom : chromaticPoly G = X ^ c * (X - 1) ^ n := by
+    unfold chromaticPoly
+    have hterm : ∀ A ∈ G.edgeFinset.powerset,
+        (-1 : ℤ[X]) ^ A.card * X ^ numComponents A =
+        X ^ c * ((-1 : ℤ[X]) ^ A.card * X ^ (G.edgeFinset \ A).card) := by
+      intro A hA
+      classical
+      have hsub : A ⊆ G.edgeFinset := Finset.mem_powerset.mp hA
+      set H := spanningSubgraph A
+      have hH_edgeSet : H.edgeSet = (A : Set (Sym2 V)) := by
+        ext e
+        simp only [H, spanningSubgraph, SimpleGraph.edgeSet_fromEdgeSet, Set.mem_sdiff,
+          Finset.mem_coe]
+        constructor
+        · exact And.left
+        · intro heA
+          refine ⟨heA, ?_⟩
+          have heG : e ∈ G.edgeSet := (SimpleGraph.mem_edgeFinset).mp (hsub heA)
+          exact G.not_isDiag_of_mem_edgeSet heG
+      have hH_le : H ≤ G := by
+        intro x y hxy
+        have hx : s(x, y) ∈ H.edgeSet := hxy
+        rw [hH_edgeSet] at hx
+        exact (SimpleGraph.mem_edgeFinset).mp (hsub hx)
+      have hH_acyc : H.IsAcyclic := hG.anti hH_le
+      have hH_fin : H.edgeFinset = A := by
+        ext e
+        simp only [SimpleGraph.mem_edgeFinset, hH_edgeSet, Finset.mem_coe]
+      have hH_euler : numComponents A + A.card = Fintype.card V := by
+        unfold numComponents
+        exact acyclic_card_components_add_edges A.card H hH_acyc (by rw [hH_fin])
+      have hcard_le : A.card ≤ n := Finset.card_le_card hsub
+      have hnc : numComponents A = c + (n - A.card) := by omega
+      have hsdiff : (G.edgeFinset \ A).card = n - A.card := by
+        rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hsub]
+      rw [hnc, hsdiff, pow_add]
+      ring
+    rw [Finset.sum_congr rfl hterm, ← Finset.mul_sum]
+    congr 1
+    have hprod := Finset.prod_add (fun _ => (-1 : ℤ[X])) (fun _ => (X : ℤ[X])) G.edgeFinset
+    simp only [Finset.prod_const] at hprod
+    rw [show (-1 : ℤ[X]) + X = X - 1 by ring] at hprod
+    exact hprod.symm
+  refine ⟨hchrom, ?_⟩
   intro p k b hp hk hb
-  have _ : Fact p.Prime := ⟨hp⟩
-  rw [hpoly]
-  have he : ((X ^ Nat.card G.ConnectedComponent * (X - 1) ^ G.edgeFinset.card : ℤ[X]).coeff
-      (Nat.card G.ConnectedComponent + (G.edgeFinset.card - k))).natAbs =
-      G.edgeFinset.card.choose k := by
-    rw [add_comm (Nat.card G.ConnectedComponent), coeff_X_pow_mul, sub_eq_add_neg, add_pow]
-    simp only [finsetSum_coeff, coeff_mul_natCast, show (-1 : ℤ[X]) = C (-1) by simp,
-      ← C_pow, mul_comm (X ^ _), coeff_C_mul, coeff_X_pow]
-    rw [Finset.sum_eq_single (G.edgeFinset.card - k)]
-    · simp [hk, Nat.choose_symm hk, Int.natAbs_mul, Int.natAbs_pow]
-    · intro i _ hi; simp [hi.symm]
-    · intro hmem; exact absurd (Finset.mem_range.mpr (by omega)) hmem
+  have : Fact p.Prime := ⟨hp⟩
+  rw [hchrom]
+  have he : Int.natAbs ((X ^ c * (X - 1) ^ n : ℤ[X]).coeff (c + (n - k))) = n.choose k := by
+    rw [add_comm c, coeff_X_pow_mul,
+      show (X - 1 : ℤ[X]) = X + C (-1) by simp [sub_eq_add_neg],
+      coeff_X_add_C_pow]
+    simp [Nat.choose_symm hk, Int.natAbs_mul, Int.natAbs_pow]
   rw [he]
   exact padicValNat_choose hk hb
