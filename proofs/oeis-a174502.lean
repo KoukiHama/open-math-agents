@@ -169,99 +169,18 @@ lemma HR3 {z : ℝ} (hz0 : 0 ≤ z) (hz1 : z ≤ 1) :
   · exact absurd h hq.ne'
   · linarith
 
-lemma q2_unit : 0 ≤ q ^ 2 ∧ q ^ 2 ≤ 1 := ⟨qpow_nonneg 2, (qpow_lt_one 2 (by norm_num)).le⟩
+lemma qz_unit (k : ℕ) : 0 ≤ q ^ k ∧ q ^ k ≤ 1 := ⟨qpow_nonneg k, pow_le_one₀ q_pos.le (by linarith [q_lt])⟩
 
 lemma K_step {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a ≤ 1) :
     H a (q ^ 2) = (1 - a * q ^ 3) * H (a * q ^ 4) (q ^ 2) := by
   obtain ⟨hb0, hb1⟩ := unit_aq2 ha0 ha1
-  rw [HR1 ha0 ha1 q2_unit.1 q2_unit.2]
-  have := HR2 hb0 hb1 q2_unit.1 q2_unit.2
+  obtain ⟨z0, z1⟩ := qz_unit 2
+  rw [HR1 ha0 ha1 z0 z1]
+  have := HR2 hb0 hb1 z0 z1
   rw [show a * q ^ 2 * q ^ 2 = a * q ^ 4 by ring] at this
   linear_combination this
 
-lemma M_step {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a ≤ 1) :
-    H a (q ^ 2) - a * q * H a (q ^ 4) =
-      (1 - a * q) * (H (a * q ^ 4) (q ^ 2) - a * q ^ 4 * q * H (a * q ^ 4) (q ^ 4)) := by
-  obtain ⟨hb0, hb1⟩ := unit_aq2 ha0 ha1
-  have h2 := HR2 ha0 ha1 q2_unit.1 q2_unit.2
-  rw [show q ^ 2 * q ^ 2 = q ^ 4 by ring] at h2
-  rw [h2, HR1 hb0 hb1 q2_unit.1 q2_unit.2]
-  rw [show a * q ^ 2 * q ^ 2 = a * q ^ 4 by ring, show q ^ 2 * q ^ 2 = q ^ 4 by ring]
-  ring
-
 open Filter Topology Finset
-
-lemma a4_unit (N : ℕ) : 0 ≤ q ^ (4 * N) ∧ q ^ (4 * N) ≤ 1 :=
-  ⟨qpow_nonneg _, pow_le_one₀ q_pos.le (by linarith [q_lt])⟩
-
-noncomputable def M (a : ℝ) : ℝ := H a (q ^ 2) - a * q * H a (q ^ 4)
-
-lemma prod_step (f : ℝ → ℝ) (j : ℕ)
-    (h : ∀ a, 0 ≤ a → a ≤ 1 → f a = (1-a*q^j)*f (a*q^4)) (N : ℕ) :
-    f 1 = (∏ m ∈ range N, (1-q^(4*m+j))) * f (q^(4*N)) := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [ih,h _ (a4_unit N).1 (a4_unit N).2,prod_range_succ,
-        ← pow_add,← pow_add,show 4*N+4=4*(N+1) by ring,mul_assoc]
-
-lemma K_prod : ∀ N, H 1 (q^2) = (∏ m ∈ range N, (1-q^(4*m+3))) * H (q^(4*N)) (q^2) := prod_step (fun a => H a (q^2)) 3 (fun _ => K_step)
-lemma M_prod : ∀ N, M 1 = (∏ m ∈ range N, (1-q^(4*m+1))) * M (q^(4*N)) := prod_step M 1 (fun _ h g => by simpa [M] using M_step h g)
-
-lemma M_pos {a : ℝ} (ha0 : 0 ≤ a) (ha1 : a ≤ 1) : 0 < M a := by
-  obtain ⟨hb0, hb1⟩ := unit_aq2 ha0 ha1
-  have h := HR2 ha0 ha1 q2_unit.1 q2_unit.2
-  rw [show q ^ 2 * q ^ 2 = q ^ 4 by ring] at h
-  unfold M; rw [h]
-  have := one_le_H hb0 hb1 q2_unit.1 q2_unit.2
-  have : a * q < 1 := by nlinarith [q_lt, q_pos]
-  nlinarith
-
-lemma continuous_c (j : ℕ) : Continuous (fun a => c a j) := by
-  induction j with
-  | zero => simp only [c]; exact continuous_const
-  | succ j ih =>
-    show Continuous (fun a => c a j * q ^ (2 * j) * (1 - a * q ^ (2 * j + 1)) / (1 - q ^ (2 * j + 2)))
-    exact ((ih.mul continuous_const).mul (continuous_const.sub (continuous_id.mul continuous_const))).div_const _
-
-lemma tendsto_a4 : Tendsto (fun N : ℕ => q ^ (4 * N)) atTop (𝓝 0) := by
-  have := tendsto_pow_atTop_nhds_zero_of_lt_one (qpow_nonneg 4) (qpow_lt_one 4 (by norm_num))
-  simpa [pow_mul] using this
-
-lemma H_tendsto {z : ℝ} (hz0 : 0 ≤ z) (hz1 : z ≤ 1) :
-    Tendsto (fun N : ℕ => H (q ^ (4 * N)) z) atTop (𝓝 (H 0 z)) := by
-  unfold H
-  apply tendsto_tsum_of_dominated_convergence summable_bound
-  · intro j
-    have h1 := ((continuous_c j).tendsto 0).comp tendsto_a4
-    exact h1.mul_const _
-  · refine Eventually.of_forall (fun N j => ?_)
-    rw [Real.norm_eq_abs, abs_of_nonneg (term_nonneg (a4_unit N).1 (a4_unit N).2 hz0 j)]
-    exact term_le (a4_unit N).1 (a4_unit N).2 hz0 hz1 j
-
-lemma partial_prod_tendsto :
-    Tendsto (fun N : ℕ => (∏ m ∈ range N, (1 - q ^ (4 * m + 3))) /
-      (∏ m ∈ range N, (1 - q ^ (4 * m + 1)))) atTop (𝓝 (H 1 (q ^ 2) / M 1)) := by
-  have hK : Tendsto (fun N : ℕ => H (q ^ (4 * N)) (q ^ 2)) atTop (𝓝 (H 0 (q ^ 2))) :=
-    H_tendsto q2_unit.1 q2_unit.2
-  have q4u : 0 ≤ q ^ 4 ∧ q ^ 4 ≤ 1 := ⟨qpow_nonneg 4, (qpow_lt_one 4 (by norm_num)).le⟩
-  have hM : Tendsto (fun N : ℕ => M (q ^ (4 * N))) atTop (𝓝 (H 0 (q ^ 2))) := by
-    have := hK.sub ((tendsto_a4.mul_const q).mul (H_tendsto q4u.1 q4u.2))
-    simpa [M] using this
-  have h0 : H 0 (q ^ 2) ≠ 0 := (lt_of_lt_of_le one_pos (one_le_H le_rfl zero_le_one q2_unit.1 q2_unit.2)).ne'
-  have hlim : Tendsto (fun N : ℕ => H 1 (q ^ 2) / M 1 * (M (q ^ (4 * N)) / H (q ^ (4 * N)) (q ^ 2)))
-      atTop (𝓝 (H 1 (q ^ 2) / M 1 * (H 0 (q ^ 2) / H 0 (q ^ 2)))) :=
-    (hM.div hK h0).const_mul _
-  rw [div_self h0, mul_one] at hlim
-  refine hlim.congr (fun N => ?_)
-  have hKN := one_le_H (a4_unit N).1 (a4_unit N).2 q2_unit.1 q2_unit.2
-  have hMN := M_pos (a4_unit N).1 (a4_unit N).2
-  have hM1 := M_pos zero_le_one le_rfl
-  rw [K_prod N, M_prod N]
-  have hp : (∏ m ∈ range N, (1 - q ^ (4 * m + 1))) ≠ 0 := by
-    rw [prod_ne_zero_iff]; intro m _
-    linarith [qpow_lt_one (4 * m + 1) (by omega)]
-  field_simp
 
 /-- The double series. -/
 noncomputable def F (p : ℕ × ℕ) : ℝ :=
@@ -328,35 +247,42 @@ lemma hasSum_g : HasSum g L := by
   rw [hn.tsum_eq]
   exact hk
 
-lemma exp_partial (N : ℕ) :
-    Real.exp (∑ k ∈ range (2 * N), g k) =
-      (∏ m ∈ range N, (1 - q ^ (4 * m + 3))) / (∏ m ∈ range N, (1 - q ^ (4 * m + 1))) := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [show 2 * (N + 1) = 2 * N + 1 + 1 by ring, sum_range_succ, sum_range_succ,
-      Real.exp_add, Real.exp_add, ih, prod_range_succ, prod_range_succ]
-    have h1 : 0 < 1 - q ^ (4 * N + 1) := by linarith [qpow_lt_one (4 * N + 1) (by omega)]
-    have h3 : 0 < 1 - q ^ (4 * N + 3) := by linarith [qpow_lt_one (4 * N + 3) (by omega)]
-    have e1 : g (2 * N) = -Real.log (1 - q ^ (4 * N + 1)) := by
-      simp only [g]; rw [pow_mul]; norm_num; ring_nf
-    have e2 : g (2 * N + 1) = Real.log (1 - q ^ (4 * N + 3)) := by
-      simp only [g]; rw [pow_succ, pow_mul]; norm_num; ring_nf
-    rw [e1, e2, Real.exp_neg, Real.exp_log h1, Real.exp_log h3]
-    have hp : (∏ m ∈ range N, (1 - q ^ (4 * m + 1))) ≠ 0 := by
-      rw [prod_ne_zero_iff]; intro m _
-      linarith [qpow_lt_one (4 * m + 1) (by omega)]
-    field_simp
-
-lemma x_eq : x = H 1 (q ^ 2) / M 1 := by
-  have h1 : Tendsto (fun N : ℕ => ∑ k ∈ range (2 * N), g k) atTop (𝓝 L) :=
-    hasSum_g.tendsto_sum_nat.comp (tendsto_atTop_mono (fun n => show n ≤ 2 * n by omega) tendsto_id)
-  have h2 := (Real.continuous_exp.tendsto L).comp h1
-  have h3 : Tendsto (fun N : ℕ => (∏ m ∈ range N, (1 - q ^ (4 * m + 3))) /
-      (∏ m ∈ range N, (1 - q ^ (4 * m + 1)))) atTop (𝓝 (Real.exp L)) := by
-    refine h2.congr (fun N => ?_)
-    simp only [Function.comp, exp_partial]
-  exact tendsto_nhds_unique h3 partial_prod_tendsto
+lemma x_eq : x = H 1 (q ^ 2) / ((1 - q) * H (q ^ 2) (q ^ 2)) := by
+  obtain ⟨z0, z1⟩ := qz_unit 2
+  let f n := H (q ^ (2 * n)) (q ^ 2)
+  let T (n : ℕ) := (-1 : ℝ) ^ n * (Real.log (f n) - Real.log (f (n + 1)))
+  have h0 (n) : 0 < f n := one_pos.trans_le (one_le_H (qz_unit _).1 (qz_unit _).2 z0 z1)
+  have mono : Monotone f := monotone_nat_of_le_succ fun n => by
+    obtain ⟨a0, a1⟩ := qz_unit (2 * n)
+    obtain ⟨w0, w1⟩ := unit_zq2 z0 z1
+    have := HR1 a0 a1 z0 z1
+    rw [← pow_add] at this
+    exact this.trans_le (sub_le_self _ (mul_nonneg (mul_nonneg (mul_nonneg a0 q_pos.le) z0)
+      (zero_le_one.trans (one_le_H (qz_unit _).1 (qz_unit _).2 w0 w1))))
+  have bdd : BddAbove (Set.range f) := ⟨_, Set.forall_mem_range.2 fun n => by
+    obtain ⟨a0, a1⟩ := qz_unit (2 * n)
+    exact (summable_term a0 a1 z0 z1).tsum_le_tsum (term_le a0 a1 z0 z1) summable_bound⟩
+  have hl := (tendsto_atTop_ciSup mono bdd).log ((h0 0).trans_le (le_ciSup bdd 0)).ne'
+  have hT : Tendsto T atTop (𝓝 0) := tendsto_zero_iff_norm_tendsto_zero.2
+    (by simpa [T] using (hl.sub (hl.comp (tendsto_add_atTop_nat 1))).norm)
+  have e (n) : g (n + 1) = T n - T (n + 1) := by
+    have hs : f n = (1 - q ^ (2 * n + 3)) * f (n + 1 + 1) := by
+      have := K_step (qz_unit (2 * n)).1 (qz_unit (2 * n)).2
+      rwa [← pow_add, ← pow_add] at this
+    have : 0 < 1 - q ^ (2 * n + 3) := by linarith [qpow_lt_one (2 * n + 3) (by omega)]
+    simp only [g, T]
+    rw [hs, Real.log_mul this.ne' (h0 _).ne', pow_succ (-1 : ℝ), show 2 * (n + 1) + 1 = 2 * n + 3 by ring]
+    ring
+  have := tendsto_nhds_unique (hasSum_g.tendsto_sum_nat.comp (tendsto_add_atTop_nat 1))
+    (((hT.const_sub (T 0)).add_const (g 0)).congr fun n => by
+      simp only [Function.comp, sum_range_succ', e, sum_range_sub'])
+  have p : 0 < 1 - q := by linarith [q_lt]
+  have p0 : 0 < H 1 (q ^ 2) := by simpa [f] using h0 0
+  have p1 : 0 < H (q ^ 2) (q ^ 2) := h0 1
+  show Real.exp L = _
+  rw [this]
+  simp [T, g, f, Real.exp_add, Real.exp_sub, Real.exp_neg, Real.exp_log p0, Real.exp_log p1, Real.exp_log p]
+  field_simp
 
 -- Include the integer part at position zero, so each step just shifts the index.
 noncomputable def digit (v : ℝ) : ℕ → Option ℝ
@@ -382,8 +308,6 @@ lemma shift {v w : ℝ} {b : ℤ} (hw : 1 < w) (hv : v = b + 1 / w) :
 
 /-- Tails of the negative continued fraction `A(1) - 1/(A(2) - 1/(A(3) - ...))`. -/
 noncomputable def u (n : ℕ) : ℝ := H 1 (q ^ (2 * n + 2)) / (q ^ (n + 1) * H 1 (q ^ (2 * n + 4)))
-
-lemma qz_unit (k : ℕ) : 0 ≤ q ^ k ∧ q ^ k ≤ 1 := ⟨qpow_nonneg k, pow_le_one₀ q_pos.le (by linarith [q_lt])⟩
 
 lemma u_gt (n : ℕ) : 2 < u n := by
   have hH4 := one_le_H zero_le_one le_rfl (qz_unit (2 * n + 4)).1 (qz_unit (2 * n + 4)).2
@@ -415,15 +339,15 @@ lemma u_rec (n : ℕ) : u n = (A086903 (n + 1) : ℝ) - 1 / u (n + 1) := by
   ring
 
 lemma x_dec : x = ((1 : ℤ) : ℝ) + 1 / (u 0 - 1) := by
-  have hu := u_gt 0
-  have hM := M_pos zero_le_one le_rfl
-  have hH4 := one_le_H zero_le_one le_rfl (qz_unit 4).1 (qz_unit 4).2
+  have h2 := HR2 zero_le_one le_rfl (qz_unit 2).1 (qz_unit 2).2
+  rw [one_mul, one_mul, ← pow_add] at h2
+  have h4 := one_pos.trans_le (one_le_H zero_le_one le_rfl (qz_unit 4).1 (qz_unit 4).2)
   have hq := q_pos
-  rw [x_eq]
-  unfold u M at *
-  norm_num at *
-  have hne : H 1 (q ^ 2) / (q * H 1 (q ^ 4)) - 1 ≠ 0 := by linarith
-  have hM' : H 1 (q ^ 2) - q * H 1 (q ^ 4) ≠ 0 := by linarith
+  have hu : 2 < H 1 (q ^ 2) / (q * H 1 (q ^ 4)) := by simpa [u] using u_gt 0
+  rw [lt_div_iff₀ (by positivity)] at hu
+  have hM : H 1 (q ^ 2) - q * H 1 (q ^ 4) ≠ 0 := by nlinarith
+  rw [x_eq, ← h2]
+  norm_num [u]
   field_simp
   ring
 
