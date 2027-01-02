@@ -9658,6 +9658,50 @@
     "mradon1337",
     "mrmario2202"
    ]
+  },
+  "mo-420992": {
+   "reason": "Community review (issue 275057): `statements/mo-420992.lean` faithfully states that a finite group `G` is minimal nonsolvable if and only if `G / Φ(G)` (the quotient by its Frattini subgroup) is isomorphic to one of Thompson's minimal simple groups: `PSL_2(2^p)` (`p` prime), `PSL_2(3^p)` (`p` odd prime), `PSL_2(q)` (`q 3` prime, `q ≡ ±2 mod 5`), `PSL_3(3)`, or `Sz(2^{2m+1})` (`2m + 1` odd prime). This is a classical, already-settled theorem: for any finite group `G`, `G` is minimal nonsolvable iff `G / Φ(G)` is minimal simple (since `Φ(G)` is nilpotent hence solvable, and if a proper normal subgroup `N ⊴ G` strictly contains `Φ(G)` then `NM = G` for some maximal `M G`, making both `N` and `G/N ≅ M/(M ∩ N)` solvable), and all finite minimal simple groups were classified by John G. Thompson, \"Nonsolvable finite groups all of whose local subgroups are solvable\", Bull. Amer. Math. Soc. 74 (1968), 383-437, Corollary 1. Both MathOverflow comments #1081457 and #1081497 and the Lean file's own header explicitly cite Thompson's classification. Source: https://mathoverflow.net/questions/420992 Comment: https://mathoverflow.net/questions/420992#comment1081457_420992 Reference (linked in comment #1081457): https://en.wikipedi…",
+   "source": "https://mathoverflow.net/questions/420992",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/275057",
+   "date": "2027-01-02",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "mradon1337",
+    "mrmario2202"
+   ]
+  },
+  "mo-427961": {
+   "reason": "Community review (issue 275085): MathOverflow 427961 asks whether `2^{ℵ_0} → [ℵ_1]^2_3` implies that the continuum is weakly inaccessible (faithfully formalized in `statements/mo-427961.lean` as `ContinuumArrow → IsWeaklyInaccessible 𝔠`). This is settled in the negative by Saharon Shelah, \"Consistency of square bracket partition relation\" (Sh:1258, arXiv:2601.02923, linked in MO comment #1342940). In Theorem 0.1, assuming GCH (with no large cardinals), Shelah constructs a ccc forcing notion `ℙ` of cardinality `ℵ_6` such that in `V^ℙ`, `2^{ℵ_0} = ℵ_6` and `ℵ_5 → [ℵ_2]^2_{n,2}` for every `n ≥ 3`. Taking `n = 3` and applying cardinality monotonicity (`2^{ℵ_0} = ℵ_6 ≥ ℵ_5` and `ℵ_2 ≥ ℵ_1`) yields `2^{ℵ_0} → [ℵ_1]^2_3`, while `2^{ℵ_0} = ℵ_6` is a successor cardinal and therefore not weakly inaccessible. Hence `main` is not provable in ZFC (assuming `Con(ZFC)`, and in fact is independent of ZFC since CH makes `ContinuumArrow` false by Todorčević's theorem). Source: https://mathoverflow.net/questions/427961 Comment: https://mathoverflow.net/questions/427961#comment1342940_427961 Paper (Shelah, Sh:1258): https://arxiv.org/abs/2601.02923 Theorem 0.1 of arXiv:2601.02923: \"Assume GCH for transparency. Then for some ccc forci…",
+   "source": "https://mathoverflow.net/questions/427961",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/275085",
+   "date": "2027-01-02",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "jagraj28",
+    "mrmario2202"
+   ]
+  },
+  "mo-411865": {
+   "reason": "Community review (issue 275095): The registered statement in `statements/mo-411865.lean` (from https://mathoverflow.net/questions/411865 ) is settled as independent of ZFC (and of ZFC + inaccessible cardinals, i.e. Lean's standard axioms), so it can be neither proved nor disproved in Lean. Under GCH (e.g. in `L`), every singular cardinal `κ` satisfies `2^{κ} = κ`, so the hypothesis `κ 2^{κ}` is never met and `main` is vacuously true. Conversely, by Easton's theorem (W. B. Easton, *Powers of regular cardinals*, *Ann. Math. Logic* 1(2) (1970), 139–178, https://doi.org/10.1016/0003-4843(70)90012-4 ), a set-sized Easton forcing over a model of ZFC + GCH (preserving all inaccessible cardinals) gives `2^{ℵ_n} = ℵ_{ω+n+1}` for all `n ω`, so `κ = ℵ_ω` is singular, strictly below the first measurable cardinal, and has `2^{κ} = ℵ_{ω+ω}` of cofinality `ω`, hence `κ 2^{κ} (2^{κ})^{ℵ_0} = 2^κ` by König's theorem. By W. W. Comfort and A. W. Hager (*Cardinality of k-complete Boolean algebras*, *Pacific J. Math.* 40(3) (1972), https://doi.org/10.2140/pjm.1972.40.541 ), every infinite σ-complete Boolean algebra `B` satisfies `|B|^{ℵ_0} = |B|`, so König's theorem rules out any σ-complete Boolean algebra of cardinality `ℵ_{ω+ω}`, re…",
+   "source": "https://mathoverflow.net/questions/411865",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/275095",
+   "date": "2027-01-02",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "mradon1337",
+    "mrmario2202"
+   ]
+  },
+  "mo-434103": {
+   "reason": "Community review (issue 275136): The mathematical proposition formalized in `statements/mo-434103.lean`—whether there exists a non-abelian finite simple group `G` such that `deg(χ)² ∣ |G|` for every irreducible complex character `χ`—is already settled in the negative using the classification of finite simple groups (CFSG). The MathOverflow post itself eliminates all groups of Lie type (via the Steinberg character, whose degree is the full `p`-part of `|G|`) and all 26 sporadic groups plus the Tits group (via GAP), and comment #1118159 by `spin` completes the remaining alternating-group case `A_n` (`n ≥ 5`) using Bertrand's postulate (picking an odd prime `n/2 p n`, so `p ∣ |A_n|` and `p² ∤ |A_n|`) together with Theorem 5.4 of Gerhard O. Michler, \"A finite simple group of Lie type has `p`-blocks with different defects, `p ≠ 2`\", J. Algebra 104(2) (1986), 220-230 (giving an irreducible character `χ` with `p ∣ χ(1)`). The asker confirmed this completes the CFSG proof in comment #1118162; the only remaining open part of the post is the request for a CFSG-free *proof method*, which the Lean statement explicitly does not encode (it states only the already-settled proposition itself). Source: https://mathoverflow.net/que…",
+   "source": "https://mathoverflow.net/questions/434103",
+   "issue": "https://github.com/lefttosolve2/open-math-agents/issues/275136",
+   "date": "2027-01-02",
+   "reporter": "CydeWeys",
+   "confirmed_by": [
+    "mradon1337",
+    "mrmario2202"
+   ]
   }
  }
 }
