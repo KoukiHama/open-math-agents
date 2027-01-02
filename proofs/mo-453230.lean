@@ -1,470 +1,185 @@
 import OMAStatements.S_mo_453230
 
-open Set Function TopologicalSpace MeasureTheory
-
 namespace MO453230
 
+open Set MeasureTheory PiNat Encodable OMA.S_mo_453230
+
 private abbrev Baire := ℕ → ℕ
-private abbrev Node := List ℕ
 
-private def cyl (l : Node) : Set Baire :=
-  PiNat.cylinder (fun k => l[k]?.getD 0) l.length
+universe u
 
-private theorem mem_cyl {l : Node} {y : Baire} :
-    y ∈ cyl l ↔ ∀ k (hk : k < l.length), y k = l[k] := by
-  rw [cyl, PiNat.mem_cylinder_iff]
-  constructor <;> intro h k hk <;>
-    simpa only [List.getElem?_eq_getElem hk, Option.getD_some] using h k hk
+private def cyl (l : List ℕ) : Set Baire := {z | res z l.length = l}
 
-private theorem cyl_open (l : Node) : IsOpen (cyl l) :=
-  PiNat.isOpen_cylinder _ _ _
+private theorem res_lc (n : ℕ) : IsLocallyConstant fun z : Baire => res z n :=
+  (IsLocallyConstant.iff_exists_open _).mpr fun z => ⟨_, isOpen_cylinder _ z n, self_mem_cylinder z n,
+    fun _ hw => (cylinder_eq_res z n ▸ hw :)⟩
 
-@[simp] private theorem mem_cyl_nil (y : Baire) : y ∈ cyl [] :=
-  mem_cyl.mpr (by simp)
+private theorem cyl_open (l : List ℕ) : IsOpen (cyl l) := (res_lc _).isOpen_fiber _
 
-private theorem mem_cyl_snoc {l : Node} {j : ℕ} {y : Baire} :
-    y ∈ cyl (l ++ [j]) ↔ y ∈ cyl l ∧ y l.length = j := by
-  rw [mem_cyl, mem_cyl]
-  constructor
-  · intro h
-    refine ⟨fun k hk => ?_, ?_⟩
-    · have h' := h k (by simp; omega)
-      rwa [List.getElem_append_left hk] at h'
-    · simpa using h l.length (by simp)
-  · rintro ⟨h, hj⟩ k hk
-    by_cases hlt : k < l.length
-    · simpa only [List.getElem_append_left hlt] using h k hlt
-    · have he : k = l.length := by simp at hk; omega
-      subst k
-      simpa using hj
+private theorem exists_cyl_subset {u : Set Baire} {y : Baire} (hy : y ∈ u) (hu : IsOpen u) :
+    ∃ n, cyl (res y n) ⊆ u := by
+  obtain ⟨n, hn⟩ := exists_disjoint_cylinder hu.isClosed_compl (not_not_intro hy)
+  exact ⟨n, by simpa [cyl, ← cylinder_eq_res] using disjoint_compl_left_iff_subset.mp hn⟩
 
-private def initialSegment (y : Baire) : ℕ → Node
-  | 0 => []
-  | n + 1 => initialSegment y n ++ [y n]
+private def branchSet {X : Type*} (a : List ℕ → Set X) : Set X :=
+  {x | ∃ y : Baire, ∀ n, x ∉ a (res y n)}
 
-@[simp] private theorem initialSegment_length (y : Baire) (n : ℕ) : (initialSegment y n).length = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [initialSegment, ih]
-
-private theorem mem_cyl_initialSegment (f y : Baire) (n : ℕ) :
-    y ∈ cyl (initialSegment f n) ↔ y ∈ PiNat.cylinder f n := by
-  induction n with
-  | zero => simp [initialSegment, PiNat.cylinder_zero]
-  | succ n ih =>
-    rw [initialSegment, mem_cyl_snoc, initialSegment_length, ih, PiNat.mem_cylinder_iff,
-      PiNat.mem_cylinder_iff]
-    constructor
-    · rintro ⟨h, hn⟩ k hk
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
-      · exact h _ hk
-      · exact hn
-    · intro h
-      exact ⟨fun k hk => h k (Nat.lt_succ_of_lt hk), h n (Nat.lt_succ_self n)⟩
-
-private theorem cyl_basis : IsTopologicalBasis (range cyl) := by
-  convert PiNat.isTopologicalBasis_cylinders (E := fun _ => ℕ) using 1
-  ext s
-  constructor
-  · rintro ⟨l, rfl⟩
-    exact ⟨_, _, rfl⟩
-  · rintro ⟨y, n, rfl⟩
-    exact ⟨initialSegment y n, Set.ext fun z => mem_cyl_initialSegment y z n⟩
-
-private theorem exists_cyl_subset {u : Set Baire} {y : Baire}
-    (h : y ∈ u) (hu : IsOpen u) : ∃ l, y ∈ cyl l ∧ cyl l ⊆ u := by
-  obtain ⟨_, ⟨l, rfl⟩, hyl, hlu⟩ := cyl_basis.exists_subset_of_mem_open h hu
-  exact ⟨l, hyl, hlu⟩
-
-private def rect (ij : Node × Node) : Set (Baire × Baire) :=
-  cyl ij.1 ×ˢ cyl ij.2
-
-private theorem exists_rect_subset {u : Set (Baire × Baire)} {z : Baire × Baire}
-    (h : z ∈ u) (hu : IsOpen u) : ∃ ij, z ∈ rect ij ∧ rect ij ⊆ u := by
-  obtain ⟨_, ⟨_, ⟨i, rfl⟩, _, ⟨j, rfl⟩, rfl⟩, hz, hs⟩ :=
-    (cyl_basis.prod cyl_basis).exists_subset_of_mem_open h hu
-  exact ⟨(i, j), hz, hs⟩
-
-private noncomputable def pack {ι : Type*} [Encodable ι] (f : ι → ℕ) : Baire :=
-  fun k => (@Encodable.decode ι _ k).elim 0 f
-
-@[simp] private theorem pack_encode {ι : Type*} [Encodable ι] (f : ι → ℕ) (i : ι) :
-    pack f (Encodable.encode i) = f i := by rw [pack, Encodable.encodek]; rfl
-
-private def row {ι : Type*} [Encodable ι] (p : Baire) (i : ι) : Baire :=
-  fun n => p (Encodable.encode (i, n))
-
-private theorem row_continuous {ι : Type*} [Encodable ι] (i : ι) :
-    Continuous (fun p : Baire => row p i) :=
-  continuous_pi fun _ => continuous_apply _
-
-private theorem row_surjective {ι : Type*} [Encodable ι] :
-    Surjective (fun p : Baire => fun i : ι => row p i) := by
-  intro a
-  refine ⟨pack (fun k : ι × ℕ => a k.1 k.2), ?_⟩
-  funext i n
-  simp only [row, pack_encode]
-
-private def branchSet (a : Node → Set Baire) : Set Baire :=
-  {x | ∃ y : Baire, ∀ l, y ∈ cyl l → x ∉ a l}
-
-private def SouslinCoanalytic (s : Set Baire) : Prop :=
-  ∃ a : Node → Set Baire, (∀ l, AnalyticSet (a l)) ∧ s = branchSet a
-
-/-- An open condition on a branch can be refined to basic cylinders. -/
-private theorem souslin_of_open_scheme {ι : Type*} [Countable ι]
-    (u : ι → Set Baire) (a : ι → Set Baire) (hu : ∀ i, IsOpen (u i))
-    (ha : ∀ i, AnalyticSet (a i)) :
-    SouslinCoanalytic {x | ∃ y : Baire, ∀ i, y ∈ u i → x ∉ a i} := by
-  classical
-  let b (l : Node) := ⋃ i : ι, if cyl l ⊆ u i then a i else ∅
-  refine ⟨b, fun l => AnalyticSet.iUnion (fun i => ?_), ?_⟩
-  · split_ifs
-    · exact ha i
-    · exact analyticSet_empty
-  · ext x
-    change (∃ y, ∀ i, y ∈ u i → x ∉ a i) ↔ ∃ y, ∀ l, y ∈ cyl l → x ∉ b l
-    constructor
-    · rintro ⟨y, hy⟩
-      refine ⟨y, fun l hl hx => ?_⟩
-      obtain ⟨i, hi⟩ := mem_iUnion.mp hx
-      by_cases hi' : cyl l ⊆ u i
-      · exact hy i (hi' hl) (by simpa [hi'] using hi)
-      · simp [hi'] at hi
-    · rintro ⟨y, hy⟩
-      refine ⟨y, fun i hi hx => ?_⟩
-      obtain ⟨l, hl, hsub⟩ := exists_cyl_subset hi (hu i)
-      exact hy l hl (mem_iUnion.mpr ⟨i, by simpa [hsub] using hx⟩)
-
-private theorem souslin_compl_of_analytic {s : Set Baire} (hs : AnalyticSet s) :
-    SouslinCoanalytic sᶜ := by
-  convert souslin_of_open_scheme (fun _ : Unit => (univ : Set Baire))
-    (fun _ => s) (fun _ => isOpen_univ) (fun _ => hs) using 1
+private theorem open_scheme {X : Type*} [TopologicalSpace X] [T2Space X] {s : Set X} (hs : AnalyticSet s) :
+    ∃ a : List ℕ → Set X, (∀ l, IsOpen (a l)) ∧ s = branchSet a := by
+  rw [AnalyticSet] at hs
+  obtain rfl | ⟨f, hf, rfl⟩ := hs
+  · exact ⟨fun _ => univ, fun _ => isOpen_univ, by simp [branchSet]⟩
+  refine ⟨fun l => (closure (f '' cyl l))ᶜ, fun _ => isClosed_closure.isOpen_compl, ?_⟩
   ext x
-  simp
+  constructor
+  · rintro ⟨y, rfl⟩
+    exact ⟨y, fun n h => h (subset_closure (mem_image_of_mem f (by simp [cyl])))⟩
+  · rintro ⟨y, hy⟩
+    refine ⟨y, by_contra fun hne => ?_⟩
+    obtain ⟨U, V, hU, hV, hyU, hxV, hd⟩ := t2_separation hne
+    obtain ⟨n, hn⟩ := exists_cyl_subset (mem_preimage.mpr hyU) (hU.preimage hf)
+    refine hy n fun h => ?_
+    obtain ⟨_, hw, z, hz, rfl⟩ := mem_closure_iff.mp h V hV hxV
+    exact disjoint_left.mp hd (hn hz) hw
 
-private theorem souslin_iInter {s : ℕ → Set Baire} (hs : ∀ i, SouslinCoanalytic (s i)) :
-    SouslinCoanalytic (⋂ i, s i) := by
+private theorem branch_null {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsFiniteMeasure μ]
+    {a : List ℕ → Set X} (ha : ∀ l, NullMeasurableSet (a l) μ) : NullMeasurableSet (branchSet a) μ := by
+  let R (l : List ℕ) : Set X := {x | ∃ y ∈ cyl l, ∀ n, x ∉ a (res y n)}
+  let H l := toMeasurable μ (R l) \ a l
+  have hH l : NullMeasurableSet (H l) μ := (measurableSet_toMeasurable _ _).nullMeasurableSet.diff (ha l)
+  have hRH l : R l ⊆ H l := fun x ⟨y, hy, h⟩ => ⟨subset_toMeasurable _ _ ⟨y, hy, h⟩, hy ▸ h _⟩
+  have hE l : μ (H l \ ⋃ j, H (j :: l)) = 0 := by
+    obtain ⟨t, hsub, ht, heq⟩ := ((hH l).diff (.iUnion fun j : ℕ => hH (j :: l))).exists_measurable_subset_ae_eq
+    have hd : R l ∩ t = ∅ := eq_empty_iff_forall_notMem.mpr fun x ⟨⟨y, hy, h⟩, hx⟩ =>
+      (hsub hx).2 (mem_iUnion.mpr ⟨y l.length, hRH _ ⟨y, by simpa [cyl] using hy, h⟩⟩)
+    rw [← measure_congr heq, ← inter_eq_right.mpr fun x hx => (hsub hx).1.1,
+      Measure.measure_toMeasurable_inter ht (measure_ne_top _ _), hd, measure_empty]
+  refine (hH []).congr (ae_eq_set.mpr ⟨measure_mono_null ?_ (measure_iUnion_null hE), ?_⟩)
+  · rintro x ⟨hx, hn⟩
+    by_contra hbad
+    have step (l : {l // x ∈ H l}) : ∃ j, x ∈ H (j :: l.1) :=
+      mem_iUnion.mp (by_contra fun h => hbad (mem_iUnion.mpr ⟨l.1, l.2, h⟩))
+    choose next hnext using step
+    let nodes : ℕ → {l // x ∈ H l} := Nat.rec ⟨[], hx⟩ fun _ l => ⟨next l :: l.1, hnext l⟩
+    let y : Baire := fun n => next (nodes n)
+    have hnodes n : (nodes n).1 = res y n := by
+      induction n with
+      | zero => rfl
+      | succ n ih => exact congrArg (y n :: ·) ih
+    exact hn ⟨y, fun n => hnodes n ▸ (nodes n).2.2⟩
+  · rw [sdiff_eq_empty.mpr, measure_empty]
+    rintro x ⟨y, h⟩
+    exact hRH [] ⟨y, rfl, h⟩
+
+private theorem analytic_null {X : Type*} [TopologicalSpace X] [T2Space X] [MeasurableSpace X]
+    [OpensMeasurableSpace X] {s : Set X} (hs : AnalyticSet s) (μ : Measure X) [IsFiniteMeasure μ] :
+    NullMeasurableSet s μ := by
+  obtain ⟨a, ha, rfl⟩ := open_scheme hs
+  exact branch_null μ fun l => (ha l).measurableSet.nullMeasurableSet
+
+private def Good (s : Set Baire) : Prop :=
+  ∃ a : List ℕ → Set Baire, (∀ l, AnalyticSet (a l)) ∧ s = branchSet a
+
+private theorem good_scheme {ι : Type*} [Countable ι] (u a : ι → Set Baire) (hu : ∀ i, IsOpen (u i))
+    (ha : ∀ i, AnalyticSet (a i)) : Good {x | ∃ y : Baire, ∀ i, y ∈ u i → x ∉ a i} := by
+  refine ⟨fun l => ⋃ i : {i // cyl l ⊆ u i}, a i, fun _ => .iUnion fun _ => ha _, ?_⟩
+  ext x
+  refine exists_congr fun y => ?_
+  simp only [mem_iUnion, not_exists, Subtype.forall]
+  refine ⟨fun h n i hi => h i (hi (by simp [cyl])), fun h i hi => ?_⟩
+  obtain ⟨n, hn⟩ := exists_cyl_subset hi (hu i)
+  exact h n i hn
+
+private theorem good_analytic {s : Set Baire} (hs : AnalyticSet s) : Good s := by
+  obtain ⟨a, ha, h⟩ := open_scheme hs
+  exact ⟨a, fun l => by simpa using (ha l).analyticSet_image continuous_id, h⟩
+
+private theorem good_compl {s : Set Baire} (hs : AnalyticSet s) : Good sᶜ := by
+  simpa [compl_def] using good_scheme (fun _ : Unit => univ) (fun _ => s) (fun _ => isOpen_univ) fun _ => hs
+
+private theorem good_iInter {s : ℕ → Set Baire} (hs : ∀ i, Good (s i)) : Good (⋂ i, s i) := by
   choose a ha heq using hs
-  let u (il : ℕ × Node) := (fun y : Baire => row y il.1) ⁻¹' cyl il.2
-  let b (il : ℕ × Node) := a il.1 il.2
-  convert souslin_of_open_scheme u b
-    (fun il => (cyl_open _).preimage (row_continuous il.1)) (fun il => ha _ _) using 1
+  convert good_scheme (fun q : ℕ × List ℕ => (fun (y : Baire) n => y (Nat.pair q.1 n)) ⁻¹' cyl q.2)
+    (fun q => a q.1 q.2) (fun _ => (cyl_open _).preimage (by fun_prop)) (fun _ => ha _ _) using 1
   ext x
   simp only [mem_iInter, heq, branchSet, mem_ofPred_eq]
   constructor
   · intro hx
     choose ys hys using hx
-    obtain ⟨y, hy⟩ := row_surjective ys
-    refine ⟨y, fun ⟨i, l⟩ hl => hys i l ?_⟩
-    change row y i ∈ cyl l at hl
-    rwa [← congrFun hy i]
+    refine ⟨fun k => ys k.unpair.1 k.unpair.2, fun q hq => ?_⟩
+    simp [cyl] at hq
+    exact hq ▸ hys _ _
   · rintro ⟨y, hy⟩ i
-    exact ⟨row y i, fun l hl => hy (i, l) hl⟩
+    exact ⟨_, fun n => hy (i, res (fun n => y (Nat.pair i n)) n) (by simp [cyl])⟩
 
-private theorem souslin_iUnion {s : ℕ → Set Baire} (hs : ∀ i, SouslinCoanalytic (s i)) :
-    SouslinCoanalytic (⋃ i, s i) := by
+private theorem good_iUnion {s : ℕ → Set Baire} (hs : ∀ i, Good (s i)) : Good (⋃ i, s i) := by
   choose a ha heq using hs
-  let tail (y : Baire) : Baire := fun n => y (n + 1)
-  let u (il : ℕ × Node) := {y : Baire | y 0 = il.1} ∩ tail ⁻¹' cyl il.2
-  let b (il : ℕ × Node) := a il.1 il.2
-  have hopen (il : ℕ × Node) : IsOpen (u il) := by
-    change IsOpen ((fun y : Baire => y 0) ⁻¹' ({il.1} : Set ℕ) ∩ tail ⁻¹' cyl il.2)
-    exact ((isOpen_discrete _).preimage (continuous_apply 0)).inter
-      ((cyl_open il.2).preimage (continuous_pi fun n => continuous_apply (n + 1)))
-  convert souslin_of_open_scheme u b hopen (fun il => ha _ _) using 1
+  convert good_scheme (fun q : ℕ × List ℕ => {y : Baire | y 0 = q.1} ∩ (fun (y : Baire) n => y (n + 1)) ⁻¹' cyl q.2)
+    (fun q => a q.1 q.2) (fun q => ((isOpen_discrete {q.1}).preimage (continuous_apply (A := fun _ => ℕ) 0)).inter
+      ((cyl_open _).preimage (by fun_prop))) (fun _ => ha _ _) using 1
   ext x
   simp only [mem_iUnion, heq, branchSet, mem_ofPred_eq]
   constructor
   · rintro ⟨i, y, hy⟩
-    let z : Baire := fun n => Nat.casesOn n i y
-    refine ⟨z, fun ⟨j, l⟩ hj => ?_⟩
-    change i = j ∧ y ∈ cyl l at hj
-    exact hj.1 ▸ hy l hj.2
+    refine ⟨fun n => Nat.casesOn n i y, fun q hq => ?_⟩
+    obtain ⟨rfl : i = q.1, hq⟩ := hq
+    exact hq ▸ hy _
   · rintro ⟨y, hy⟩
-    exact ⟨y 0, tail y, fun l hl => hy (y 0, l) ⟨rfl, hl⟩⟩
+    exact ⟨_, _, fun n => hy (y 0, res (fun n => y (n + 1)) n) ⟨rfl, by simp [cyl]⟩⟩
 
-private noncomputable def failures (C : Set (Baire × Baire)) (l : Node) : Set Baire := by
-  classical
-  exact ⋃ i : Node, if rect (i, l) ⊆ Cᶜ then cyl i else ∅
-
-private theorem failures_open (C : Set (Baire × Baire)) (l : Node) : IsOpen (failures C l) := by
-  classical
-  apply isOpen_iUnion
-  intro i
-  split_ifs
-  · exact cyl_open i
-  · exact isOpen_empty
-
-private theorem closed_projection_eq {C : Set (Baire × Baire)} (hC : IsClosed C) :
-    Prod.fst '' C = branchSet (failures C) := by
-  classical
-  ext x
-  constructor
-  · rintro ⟨⟨_, y⟩, hxy, rfl⟩
-    refine ⟨y, fun l hl hx => ?_⟩
-    obtain ⟨i, hi⟩ := mem_iUnion.mp hx
-    by_cases hsub : rect (i, l) ⊆ Cᶜ
-    · exact hsub ⟨by simpa [hsub] using hi, hl⟩ hxy
-    · simp [hsub] at hi
-  · rintro ⟨y, hy⟩
-    refine ⟨(x, y), ?_, rfl⟩
-    by_contra hxy
-    obtain ⟨⟨i, l⟩, hmem, hsub⟩ := exists_rect_subset
-      (show (x, y) ∈ Cᶜ from hxy) hC.isOpen_compl
-    exact hy l hmem.2 (mem_iUnion.mpr ⟨i, by simpa [hsub] using hmem.1⟩)
-
-private theorem analytic_closed_projection {s : Set Baire} (hs : AnalyticSet s) :
-    ∃ C : Set (Baire × Baire), IsClosed C ∧ Prod.fst '' C = s := by
-  rw [AnalyticSet] at hs
-  rcases hs with rfl | ⟨f, hf, rfl⟩
-  · exact ⟨∅, isClosed_empty, image_empty _⟩
-  · refine ⟨{z | z.1 = f z.2}, isClosed_eq continuous_fst (hf.comp continuous_snd), ?_⟩
-    ext x
-    constructor
-    · rintro ⟨⟨_, y⟩, hy, rfl⟩
-      exact ⟨y, hy.symm⟩
-    · rintro ⟨y, rfl⟩
-      exact ⟨(f y, y), rfl, rfl⟩
-
-private theorem souslin_of_analytic {s : Set Baire} (hs : AnalyticSet s) :
-    SouslinCoanalytic s := by
-  obtain ⟨C, hC, rfl⟩ := analytic_closed_projection hs
-  borelize Baire
-  exact ⟨failures C, fun l => (failures_open C l).measurableSet.analyticSet,
-    closed_projection_eq hC⟩
-
-private theorem generated_souslin {s : Set Baire}
-    (hs : MeasurableSet[MeasurableSpace.generateFrom {t | AnalyticSet t}] s) :
-    SouslinCoanalytic s := by
-  suffices SouslinCoanalytic s ∧ SouslinCoanalytic sᶜ from this.1
+private theorem generated_good {X : Type*} [TopologicalSpace X] [T2Space X] {f : Baire → X} (hf : Continuous f)
+    {s : Set X} (hs : MeasurableSet[MeasurableSpace.generateFrom {t | AnalyticSet t}] s) :
+    Good (f ⁻¹' s) ∧ Good (f ⁻¹' s)ᶜ := by
   induction hs with
-  | basic t ht => exact ⟨souslin_of_analytic ht, souslin_compl_of_analytic ht⟩
-  | empty => exact ⟨souslin_of_analytic analyticSet_empty,
-      souslin_compl_of_analytic analyticSet_empty⟩
-  | compl t _ ih => exact ⟨ih.2, by simpa only [compl_compl] using ih.1⟩
-  | iUnion f _ ih =>
-    exact ⟨souslin_iUnion (fun n => (ih n).1),
-      by rw [compl_iUnion]; exact souslin_iInter (fun n => (ih n).2)⟩
+  | basic t ht => exact ⟨good_analytic (ht.preimage hf), good_compl (ht.preimage hf)⟩
+  | empty => exact ⟨good_analytic analyticSet_empty, good_compl analyticSet_empty⟩
+  | compl t _ ih => exact ⟨ih.2, (compl_compl (f ⁻¹' t)).symm ▸ ih.1⟩
+  | iUnion g _ ih =>
+    rw [preimage_iUnion, compl_iUnion]
+    exact ⟨good_iUnion fun n => (ih n).1, good_iInter fun n => (ih n).2⟩
 
+private def leaf (l : List ℕ) : Set Baire :=
+  {x | ∃ y : Baire, ∀ n m, x (encode (l, res y n, res x m)) = 0}
 
-private theorem initialSegment_eq_of_mem_cyl {y : Baire} {l : Node} (hy : y ∈ cyl l) :
-    initialSegment y l.length = l := by
-  apply List.ext_getElem (initialSegment_length _ _)
-  intro k hk hkl
-  have hp := (mem_cyl_initialSegment y y l.length).mpr (PiNat.self_mem_cylinder _ _)
-  exact ((mem_cyl.mp hp) k hk).symm.trans ((mem_cyl.mp hy) k hkl)
+private theorem leaf_analytic (l : List ℕ) : AnalyticSet (leaf l) := by
+  have h : IsClosed {q : Baire × Baire | ∀ n m, q.1 (encode (l, res q.2 n, res q.1 m)) = 0} := by
+    simp only [ofPred_forall]
+    refine isClosed_iInter fun n => isClosed_iInter fun m => isClosed_eq ?_ continuous_const
+    exact (continuous_prod_of_discrete_right.mpr continuous_apply : Continuous fun q : Baire × ℕ => q.1 q.2).comp
+      (continuous_fst.prodMk (((res_lc n).comp_continuous continuous_snd).comp₂
+        ((res_lc m).comp_continuous continuous_fst) fun k k' => encode (l, k, k')).continuous)
+  convert h.analyticSet.image_of_continuous continuous_fst
+  ext x
+  simp [leaf]
 
-/-- Finite complete measures are closed under the Souslin operation.
-A measurable hull of the points admitting a branch through each node is chosen.
-Its difference from the union of the child hulls is null. Outside the countable
-union of these differences, the root hull admits a branch. -/
-private theorem branchSet_measurable [MeasurableSpace Baire] (μ : Measure Baire)
-    [IsFiniteMeasure μ] [μ.IsComplete] {a : Node → Set Baire}
-    (ha : ∀ l, MeasurableSet (a l)) : MeasurableSet (branchSet a) := by
-  classical
-  let R (l : Node) : Set Baire :=
-    {x | ∃ y : Baire, y ∈ cyl l ∧ ∀ k, y ∈ cyl k → x ∉ a k}
-  let H (l : Node) := toMeasurable μ (R l) ∩ (a l)ᶜ
-  let E (l : Node) := H l \ ⋃ j : ℕ, H (l ++ [j])
-  let bad := ⋃ l, E l
-  have hRH (l : Node) : R l ⊆ H l := by
-    intro x hx
-    refine ⟨subset_toMeasurable μ _ hx, ?_⟩
-    obtain ⟨y, hy, h⟩ := hx
-    exact h l hy
-  have hH (l : Node) : MeasurableSet (H l) :=
-    (measurableSet_toMeasurable μ (R l)).inter (ha l).compl
-  have hE (l : Node) : MeasurableSet (E l) :=
-    (hH l).diff (MeasurableSet.iUnion fun _ => hH _)
-  have hE_null (l : Node) : μ (E l) = 0 := by
-    have hsub : E l ⊆ toMeasurable μ (R l) := fun _ hx => hx.1.1
-    have hdisj : R l ∩ E l = ∅ := by
-      apply eq_empty_iff_forall_notMem.mpr
-      rintro x ⟨⟨y, hy, h⟩, hx⟩
-      have hchild : x ∈ R (l ++ [y l.length]) :=
-        ⟨y, mem_cyl_snoc.mpr ⟨hy, rfl⟩, h⟩
-      exact hx.2 (mem_iUnion.mpr ⟨_, hRH _ hchild⟩)
-    calc
-      μ (E l) = μ (toMeasurable μ (R l) ∩ E l) := by rw [inter_eq_right.mpr hsub]
-      _ = μ (R l ∩ E l) := Measure.measure_toMeasurable_inter (hE l) (measure_ne_top μ _)
-      _ = 0 := by rw [hdisj, measure_empty]
-  have hbad : μ bad = 0 := measure_iUnion_null hE_null
-  have hroot : branchSet a = R [] := by
-    ext x
-    simp only [branchSet, R, mem_ofPred_eq, mem_cyl_nil, true_and]
-  have hbranch : H [] \ bad ⊆ branchSet a := by
-    rintro x ⟨hxroot, hxbad⟩
-    have step (l : Node) (hx : x ∈ H l) : ∃ j : ℕ, x ∈ H (l ++ [j]) := by
-      apply mem_iUnion.mp
-      by_contra h
-      exact hxbad (mem_iUnion.mpr ⟨l, hx, h⟩)
-    let next (l : Node) := if hx : x ∈ H l then Classical.choose (step l hx) else 0
-    let nodes : ℕ → Node := Nat.rec [] (fun _ l => l ++ [next l])
-    let y : Baire := fun n => next (nodes n)
-    have hnodes (n : ℕ) : nodes n = initialSegment y n := by
-      induction n with
-      | zero => rfl
-      | succ n ih =>
-        change nodes n ++ [y n] = initialSegment y n ++ [y n]
-        rw [ih]
-    have hxnode (n : ℕ) : x ∈ H (nodes n) := by
-      induction n with
-      | zero => exact hxroot
-      | succ n ih =>
-        change x ∈ H (nodes n ++ [next (nodes n)])
-        simpa only [next, dif_pos ih] using Classical.choose_spec (step (nodes n) ih)
-    refine ⟨y, fun l hl => ?_⟩
-    have hx := hxnode l.length
-    rw [hnodes, initialSegment_eq_of_mem_cyl hl] at hx
-    exact hx.2
-  have hsmall : MeasurableSet (H [] \ bad) :=
-    (hH []).diff (measurableSet_of_null hbad)
-  have hrest : μ (branchSet a \ (H [] \ bad)) = 0 := by
-    apply measure_mono_null _ hbad
-    rintro x ⟨hx, hnot⟩
-    exact not_not.mp (fun h => hnot ⟨hRH [] (hroot ▸ hx), h⟩)
-  rw [← union_sdiff_cancel hbranch]
-  exact hsmall.union (measurableSet_of_null hrest)
-
-private theorem branchSet_nullMeasurable [MeasurableSpace Baire] (μ : Measure Baire)
-    [IsFiniteMeasure μ] {a : Node → Set Baire} (ha : ∀ l, NullMeasurableSet (a l) μ) :
-    NullMeasurableSet (branchSet a) μ := by
-  have hfin : IsFiniteMeasure μ.completion := ⟨measure_lt_top μ univ⟩
-  exact @branchSet_measurable (@NullMeasurableSpace.instMeasurableSpace Baire _ μ)
-    μ.completion hfin (Measure.completion.isComplete μ) a ha
-
-private theorem analytic_nullMeasurable [MeasurableSpace Baire] [BorelSpace Baire]
-    {s : Set Baire} (hs : AnalyticSet s) (μ : Measure Baire) [IsFiniteMeasure μ] :
-    NullMeasurableSet s μ := by
-  obtain ⟨C, hC, rfl⟩ := analytic_closed_projection hs
-  rw [closed_projection_eq hC]
-  exact branchSet_nullMeasurable μ (fun l => (failures_open C l).measurableSet.nullMeasurableSet)
-
-/-- A parameter selects the basic open rectangles excluded from the closed set. -/
-private def universalClosed : Set (Baire × (Baire × Baire)) :=
-  {z | ∀ ij : Node × Node, z.1 (Encodable.encode ij) ≠ 0 → z.2 ∉ rect ij}
-
-private theorem universalClosed_isClosed : IsClosed universalClosed := by
-  have heq : universalClosedᶜ = ⋃ ij : Node × Node,
-      {p : Baire | p (Encodable.encode ij) ≠ 0} ×ˢ rect ij := by
-    ext z
-    simp only [universalClosed, mem_compl_iff, mem_ofPred_eq, mem_iUnion, mem_prod,
-      not_forall, not_not, exists_prop]
-  rw [← isOpen_compl_iff, heq]
-  apply isOpen_iUnion
-  intro ij
-  change IsOpen (((fun p : Baire => p (Encodable.encode ij)) ⁻¹' {n : ℕ | n ≠ 0}) ×ˢ rect ij)
-  exact ((isOpen_discrete _).preimage (continuous_apply _)).prod
-    ((cyl_open _).prod (cyl_open _))
-
-private theorem universalClosed_section {C : Set (Baire × Baire)} (hC : IsClosed C) :
-    ∃ p : Baire, ∀ z, (p, z) ∈ universalClosed ↔ z ∈ C := by
-  classical
-  let p := pack (fun ij : Node × Node => if rect ij ⊆ Cᶜ then 1 else 0)
-  refine ⟨p, fun z => ?_⟩
-  have hp (ij : Node × Node) : p (Encodable.encode ij) ≠ 0 ↔ rect ij ⊆ Cᶜ := by
-    dsimp only [p]
-    rw [pack_encode]
-    split_ifs <;> simp_all
-  constructor
-  · intro hz
-    by_contra hn
-    obtain ⟨ij, hz', hij⟩ := exists_rect_subset (show z ∈ Cᶜ from hn) hC.isOpen_compl
-    exact hz ij ((hp ij).mpr hij) hz'
-  · intro hz ij hij hz'
-    exact ((hp ij).mp hij hz') hz
-
-private def universalAnalytic : Set (Baire × Baire) :=
-  (fun z : Baire × (Baire × Baire) => (z.1, z.2.1)) '' universalClosed
-
-private theorem universalAnalytic_analytic : AnalyticSet universalAnalytic :=
-  universalClosed_isClosed.analyticSet.image_of_continuous
-    (continuous_fst.prodMk (continuous_fst.comp continuous_snd))
-
-private theorem universalAnalytic_section {s : Set Baire} (hs : AnalyticSet s) :
-    ∃ p : Baire, ∀ x, (p, x) ∈ universalAnalytic ↔ x ∈ s := by
-  obtain ⟨C, hC, rfl⟩ := analytic_closed_projection hs
-  obtain ⟨p, hp⟩ := universalClosed_section hC
-  refine ⟨p, fun x => ?_⟩
-  constructor
-  · rintro ⟨⟨_, x', y⟩, hz, heq⟩
-    cases heq
-    exact ⟨(x', y), (hp _).mp hz, rfl⟩
-  · rintro ⟨⟨_, y⟩, hz, rfl⟩
-    exact ⟨(p, _, y), (hp _).mpr hz, rfl⟩
-
-private def diagonalLeaves (l : Node) : Set Baire :=
-  (fun x : Baire => (row x l, x)) ⁻¹' universalAnalytic
-
-private theorem diagonalLeaves_analytic (l : Node) : AnalyticSet (diagonalLeaves l) :=
-  universalAnalytic_analytic.preimage ((row_continuous l).prodMk continuous_id)
-
-private theorem diagonal_not_souslin : ¬ SouslinCoanalytic (branchSet diagonalLeaves)ᶜ := by
+private theorem diagonal : ¬ Good (branchSet leaf)ᶜ := by
   rintro ⟨a, ha, heq⟩
-  choose code hcode using fun l => universalAnalytic_section (ha l)
-  obtain ⟨p, hp⟩ := row_surjective code
-  have hleaf (l : Node) : p ∈ diagonalLeaves l ↔ p ∈ a l := by
-    change (row p l, p) ∈ universalAnalytic ↔ _
-    have hr : row p l = code l := congrFun hp l
-    rw [hr]
-    exact hcode l p
-  have hdiag : p ∈ branchSet diagonalLeaves ↔ p ∈ branchSet a := by
-    simp only [branchSet, mem_ofPred_eq, hleaf]
-  have hnot : p ∉ branchSet diagonalLeaves ↔ p ∈ branchSet diagonalLeaves :=
-    (show p ∈ (branchSet diagonalLeaves)ᶜ ↔ p ∈ branchSet a from Set.ext_iff.mp heq p)
-      |>.trans hdiag.symm
-  by_cases h : p ∈ branchSet diagonalLeaves
-  · exact hnot.mpr h h
-  · exact h (hnot.mp h)
+  choose b hb hab using fun l => open_scheme (ha l)
+  classical
+  let p : Baire := fun i => if ∃ l k m, encode (l, k, m) = i ∧ cyl m ⊆ b l k then 1 else 0
+  have hp l : p ∈ leaf l ↔ p ∈ a l := by
+    rw [hab l]
+    refine exists_congr fun y => forall_congr' fun n => ?_
+    have h m : p (encode (l, res y n, m)) = 0 ↔ ¬ cyl m ⊆ b l (res y n) := by simp [p]
+    simp only [h]
+    refine ⟨fun h hm => ?_, fun h m hm => h (hm (by simp [cyl]))⟩
+    obtain ⟨m, hm'⟩ := exists_cyl_subset hm (hb l _)
+    exact h _ hm'
+  have := Set.ext_iff.mp heq p
+  simp only [mem_compl_iff, branchSet, mem_ofPred_eq, hp] at this
+  exact not_iff_self this
 
-open OMA.S_mo_453230
+private instance : PolishSpace (ULift.{u} Baire) := Homeomorph.ulift.isClosedEmbedding.polishSpace
 
-private theorem diagonal_universally_measurable :
-    MeasurableSet[universalCompletion Baire] (branchSet diagonalLeaves)ᶜ := by
-  intro μ hμ
-  let : MeasurableSpace Baire := borel Baire
-  have : BorelSpace Baire := ⟨rfl⟩
-  have : IsFiniteMeasure μ := hμ
-  exact (branchSet_nullMeasurable μ fun l => analytic_nullMeasurable (diagonalLeaves_analytic l) μ).compl
-
-universe u
-
-/-- Transport the Baire-space counterexample to the universe of the claim. -/
-private theorem baireLift_mismatch :
-    MeasurableSpace.generateFrom {s : Set (ULift.{u} Baire) | AnalyticSet s} ≠
-      universalCompletion (ULift.{u} Baire) := by
-  let e : ULift.{u} Baire ≃ₜ Baire := Homeomorph.ulift
-  let D := (branchSet diagonalLeaves)ᶜ
-  let s := e ⁻¹' D
-  have hU : MeasurableSet[universalCompletion (ULift.{u} Baire)] s := by
-    intro μ hμ
-    let : MeasurableSpace Baire := borel Baire
-    let : MeasurableSpace (ULift.{u} Baire) := borel (ULift.{u} Baire)
-    have : BorelSpace Baire := ⟨rfl⟩
-    have : BorelSpace (ULift.{u} Baire) := ⟨rfl⟩
-    have : IsFiniteMeasure μ := hμ
-    have hmap := μ.isFiniteMeasure_map e
-    have hD : NullMeasurableSet D (μ.map e) := diagonal_universally_measurable _ hmap
-    exact hD.preimage (e.continuous.measurable.quasiMeasurePreserving μ)
-  intro heq
-  have hgen : MeasurableSet[MeasurableSpace.generateFrom
-      {s : Set (ULift.{u} Baire) | AnalyticSet s}] s := heq.symm ▸ hU
-  have hmap : MeasurableSpace.generateFrom {s : Set (ULift.{u} Baire) | AnalyticSet s} ≤
-      MeasurableSpace.map e.symm (MeasurableSpace.generateFrom {s : Set Baire | AnalyticSet s}) :=
-    MeasurableSpace.generateFrom_le fun _ ht =>
-      MeasurableSpace.measurableSet_generateFrom (AnalyticSet.preimage ht e.symm.continuous)
-  have hpre : MeasurableSet[MeasurableSpace.generateFrom {s : Set Baire | AnalyticSet s}]
-      (e.symm ⁻¹' s) := hmap s hgen
-  have he : e.symm ⁻¹' s = D := by
-    ext x
-    simp [s]
-  rw [he] at hpre
-  exact diagonal_not_souslin (generated_souslin hpre)
+private theorem mismatch : MeasurableSpace.generateFrom {s : Set (ULift.{u} Baire) | AnalyticSet s} ≠
+    universalCompletion (ULift.{u} Baire) := fun h => by
+  refine diagonal (generated_good continuous_uliftUp (s := ULift.down ⁻¹' (branchSet leaf)ᶜ)
+    (h ▸ fun μ _ => ?_)).1
+  borelize (ULift.{u} Baire)
+  exact (branch_null μ fun l => analytic_null ((leaf_analytic l).preimage continuous_uliftDown) μ).compl
 
 end MO453230
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_453230.main) := by
   intro h
-  refine MO453230.baireLift_mismatch (@h (ULift MO453230.Baire) _ ?_)
-  exact Homeomorph.ulift.isClosedEmbedding.polishSpace
+  exact MO453230.mismatch (h _)
