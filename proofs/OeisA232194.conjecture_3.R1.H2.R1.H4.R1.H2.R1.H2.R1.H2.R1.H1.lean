@@ -1,0 +1,5 @@
+import OMAReductions.R_OeisA232194_conjecture_3_R1_H2_R1_H4_R1_H2_R1_H2_R1_H2_R1
+import Mathlib
+
+theorem OMA.solution : OMA.R_OeisA232194_conjecture_3_R1_H2_R1_H4_R1_H2_R1_H2_R1_H2_R1.H1 := by
+  exact OMA.R_OeisA232194_conjecture_3_R1_H2_R1_H4_R1_H2_R1_H2_R1_H2_R1.H1_holds
