@@ -14,99 +14,39 @@ namespace A241151Proof
 
 open Multiset
 
-lemma rawSplit_iff (P Q : Multiset ℕ) :
-    rawSplit P Q ↔ ∃ x ∈ P, 2 ≤ x ∧ Q = 1 ::ₘ (x - 1) ::ₘ P.erase x := by
-  constructor
-  · rintro ⟨k, rest, hP, hQ⟩
-    refine ⟨k + 2, by simp [hP], by omega, ?_⟩
-    rw [hQ, hP, erase_cons_head]
-    simp
-  · rintro ⟨x, hx, h2, hQ⟩
-    refine ⟨x - 2, P.erase x, ?_, ?_⟩
-    · rw [show x - 2 + 2 = x by omega, cons_erase hx]
-    · rw [hQ, show x - 2 + 1 = x - 1 by omega]
-
-/-- Split one part `x ≥ 2` of `p` into `x - 1` and `1`. -/
-def spl {n : ℕ} (p : Nat.Partition n) (x : ℕ) : Nat.Partition n :=
-  if h : x ∈ p.parts ∧ 2 ≤ x then
-    { parts := 1 ::ₘ (x - 1) ::ₘ p.parts.erase x
-      parts_pos := by
-        intro i hi
-        simp only [mem_cons] at hi
-        rcases hi with rfl | rfl | hi
-        · norm_num
-        · omega
-        · exact p.parts_pos (mem_of_mem_erase hi)
-      parts_sum := by
-        rw [sum_cons, sum_cons]
-        have h1 := p.parts_sum
-        have h2 := sum_erase h.1
-        omega }
-  else p
-
-/-- Merge one part `1` of `p` with another part `y`. -/
-def mrg {n : ℕ} (p : Nat.Partition n) (y : ℕ) : Nat.Partition n :=
-  if h : 1 ∈ p.parts ∧ y ∈ p.parts.erase 1 then
-    { parts := (y + 1) ::ₘ (p.parts.erase 1).erase y
-      parts_pos := by
-        intro i hi
-        simp only [mem_cons] at hi
-        rcases hi with rfl | hi
-        · omega
-        · exact p.parts_pos (mem_of_mem_erase (mem_of_mem_erase hi))
-      parts_sum := by
-        rw [sum_cons]
-        have h1 := p.parts_sum
-        have h2 := sum_erase h.1
-        have h3 := sum_erase h.2
-        omega }
-  else p
-
-lemma spl_parts {n : ℕ} (p : Nat.Partition n) (x : ℕ) (hx : x ∈ p.parts) (h2 : 2 ≤ x) :
-    (spl p x).parts = 1 ::ₘ (x - 1) ::ₘ p.parts.erase x := by
-  rw [spl, dif_pos ⟨hx, h2⟩]
-
-lemma mrg_parts {n : ℕ} (p : Nat.Partition n) (y : ℕ) (h1 : 1 ∈ p.parts) (hy : y ∈ p.parts.erase 1) :
-    (mrg p y).parts = (y + 1) ::ₘ (p.parts.erase 1).erase y := by
-  rw [mrg, dif_pos ⟨h1, hy⟩]
-
-lemma adj_iff {n : ℕ} (p q : Nat.Partition n) : (partitionGraph n).Adj p q ↔
-    (∃ x ∈ p.parts, 2 ≤ x ∧ q = spl p x) ∨ (1 ∈ p.parts ∧ ∃ y ∈ p.parts.erase 1, q = mrg p y) := by
-  show rawSplit p.parts q.parts ∨ rawSplit q.parts p.parts ↔ _
-  rw [rawSplit_iff, rawSplit_iff]
-  apply or_congr
-  · constructor
-    · rintro ⟨x, hx, h2, hq⟩
-      exact ⟨x, hx, h2, Nat.Partition.ext (by rw [spl_parts p x hx h2]; exact hq)⟩
-    · rintro ⟨x, hx, h2, rfl⟩
-      exact ⟨x, hx, h2, spl_parts p x hx h2⟩
-  · constructor
-    · rintro ⟨x, hx, h2, hp⟩
-      have h1 : 1 ∈ p.parts := by rw [hp]; simp
-      have he1 : p.parts.erase 1 = (x - 1) ::ₘ q.parts.erase x := by rw [hp, erase_cons_head]
-      have hy : x - 1 ∈ p.parts.erase 1 := by rw [he1]; simp
-      refine ⟨h1, x - 1, hy, Nat.Partition.ext ?_⟩
-      rw [mrg_parts p (x - 1) h1 hy, he1, erase_cons_head, show x - 1 + 1 = x by omega,
-        cons_erase hx]
-    · rintro ⟨h1, y, hy, rfl⟩
-      refine ⟨y + 1, by rw [mrg_parts p y h1 hy]; simp,
-        by have := p.parts_pos (mem_of_mem_erase hy); omega, ?_⟩
-      rw [mrg_parts p y h1 hy, erase_cons_head, Nat.add_sub_cancel, cons_erase hy, cons_erase h1]
-
 /-- The distinct part values `≥ 2`. -/
-def Ssplit {n : ℕ} (p : Nat.Partition n) : Finset ℕ := p.parts.toFinset.filter (fun x => 2 ≤ x)
+def S {n : ℕ} (p : Nat.Partition n) : Finset ℕ := p.parts.toFinset.erase 1
 
 /-- The values a `1` can merge with. -/
-def Smerge {n : ℕ} (p : Nat.Partition n) : Finset ℕ :=
+def M {n : ℕ} (p : Nat.Partition n) : Finset ℕ :=
   if 1 ∈ p.parts then (p.parts.erase 1).toFinset else ∅
 
-/-- The neighbours of `p`. -/
-def NF {n : ℕ} (p : Nat.Partition n) : Finset (Nat.Partition n) :=
-  (Ssplit p).image (spl p) ∪ (Smerge p).image (mrg p)
+/-- The parts of the neighbours of `p`. -/
+def NF {n : ℕ} (p : Nat.Partition n) : Finset (Multiset ℕ) :=
+  (S p).image (fun x => 1 ::ₘ (x - 1) ::ₘ p.parts.erase x) ∪
+    (M p).image (fun y => (y + 1) ::ₘ (p.parts.erase 1).erase y)
 
-lemma mem_NF {n : ℕ} (p q : Nat.Partition n) : q ∈ NF p ↔ (partitionGraph n).Adj p q := by
-  rw [adj_iff]
-  by_cases h : 1 ∈ p.parts <;> simp [NF,Ssplit,Smerge,h,and_assoc,eq_comm]
+lemma mem_NF {n : ℕ} (p : Nat.Partition n) (m : Multiset ℕ) :
+    m ∈ NF p ↔ rawSplit p.parts m ∨ rawSplit m p.parts := by
+  rw [NF, Finset.mem_union, Finset.mem_image, Finset.mem_image]
+  refine or_congr ⟨?_, ?_⟩ ⟨?_, ?_⟩
+  · rintro ⟨x, hx, rfl⟩
+    rw [S, Finset.mem_erase, mem_toFinset] at hx
+    have := p.parts_pos hx.2
+    obtain ⟨k, rfl⟩ : ∃ k, x = k + 2 := ⟨x - 2, by omega⟩
+    exact ⟨k, _, (cons_erase hx.2).symm, rfl⟩
+  · rintro ⟨k, r, h, rfl⟩
+    exact ⟨k + 2, by simp [S, h]⟩
+  · rintro ⟨y, hy, rfl⟩
+    rw [M] at hy
+    split_ifs at hy with h1
+    · rw [mem_toFinset] at hy
+      have := p.parts_pos (mem_of_mem_erase hy)
+      obtain ⟨k, rfl⟩ : ∃ k, y = k + 1 := ⟨y - 1, by omega⟩
+      exact ⟨k, _, rfl, by rw [cons_erase hy, cons_erase h1]⟩
+    · simp at hy
+  · rintro ⟨k, r, rfl, h⟩
+    exact ⟨k + 1, by simp [M, h]⟩
 
 -- An elementary replacement decreases the multiplicity of its
 -- source. Two different sources cannot give the same multiset.
@@ -118,302 +58,194 @@ lemma source {s : Multiset ℕ} {x y a b : ℕ} (hx : x∈s) (h : a ≠ x)
   have := count_pos.mpr hx
   split_ifs at t <;> omega
 
-lemma spl_inj {n : ℕ} (p : Nat.Partition n) : Set.InjOn (spl p) (Ssplit p) := by
-  intro x hx x' hx' h
-  simp only [Ssplit, Finset.coe_filter, Multiset.mem_toFinset, Set.mem_ofPred_eq] at hx hx'
-  have h' := congrArg Nat.Partition.parts h
-  rw [spl_parts p x hx.1 hx.2, spl_parts p x' hx'.1 hx'.2, cons_inj_right] at h'
-  exact source hx.1 (by omega) h'
-
-lemma mrg_inj {n : ℕ} (p : Nat.Partition n) : Set.InjOn (mrg p) (Smerge p) := by
-  intro y hy y' hy' h
-  by_cases h1 : 1 ∈ p.parts
-  · simp only [Smerge, if_pos h1, Finset.mem_coe, Multiset.mem_toFinset] at hy hy'
-    have h' := congrArg Nat.Partition.parts h
-    rw [mrg_parts p y h1 hy, mrg_parts p y' h1 hy'] at h'
-    exact source hy (by omega) h'
-  · simp [Smerge, if_neg h1] at hy
-
-lemma NF_card {n : ℕ} (p : Nat.Partition n) : (NF p).card = (Ssplit p).card + (Smerge p).card := by
-  rw [NF, Finset.card_union_of_disjoint, Finset.card_image_of_injOn (spl_inj p),
-    Finset.card_image_of_injOn (mrg_inj p)]
-  rw [Finset.disjoint_left]
-  intro q hq hq'
-  simp only [Finset.mem_image] at hq hq'
-  obtain ⟨x, hx, rfl⟩ := hq
-  obtain ⟨y, hy, he⟩ := hq'
-  simp only [Ssplit, Finset.mem_filter, Multiset.mem_toFinset] at hx
-  by_cases h1 : 1 ∈ p.parts
-  · simp only [Smerge, if_pos h1, Multiset.mem_toFinset] at hy
-    have hc : Multiset.card (mrg p y).parts = Multiset.card (spl p x).parts := by rw [he]
-    rw [mrg_parts p y h1 hy, spl_parts p x hx.1 hx.2] at hc
-    simp only [card_cons, card_erase_of_mem hy, card_erase_of_mem h1, card_erase_of_mem hx.1,
-      Nat.pred_eq_sub_one] at hc
-    have := card_pos_iff_exists_mem.2 ⟨1, h1⟩
+lemma NF_card {n : ℕ} (p : Nat.Partition n) : (NF p).card = (S p).card + (M p).card := by
+  have hx : ∀ x ∈ S p, x ∈ p.parts := fun x h => mem_toFinset.1 (Finset.mem_of_mem_erase h)
+  have hy : ∀ y ∈ M p, 1 ∈ p.parts ∧ y ∈ p.parts.erase 1 := fun y h => by
+    rw [M] at h
+    split_ifs at h with h1
+    · exact ⟨h1, mem_toFinset.1 h⟩
+    · simp at h
+  rw [NF, Finset.card_union_of_disjoint, Finset.card_image_of_injOn, Finset.card_image_of_injOn]
+  · intro a ha b _ e
+    exact source (hy a ha).2 (by omega) e
+  · intro a ha b _ e
+    have := p.parts_pos (hx a ha)
+    exact source (hx a ha) (by omega) ((cons_inj_right _).1 e)
+  · rw [Finset.disjoint_left]
+    intro q hq hq'
+    obtain ⟨x, h, rfl⟩ := Finset.mem_image.1 hq
+    obtain ⟨y, h', e⟩ := Finset.mem_image.1 hq'
+    have := congrArg card e
+    simp only [card_cons] at this
+    have := card_erase_add_one (hx x h)
+    have := card_erase_add_one (hy y h').1
+    have := card_erase_add_one (hy y h').2
     omega
-  · simp [Smerge, if_neg h1] at hy
-
-lemma Smerge_card {n : ℕ} (p : Nat.Partition n) (h1 : 1 ∈ p.parts) :
-    (Smerge p).card = (Ssplit p).card + (if 2 ≤ count 1 p.parts then 1 else 0) := by
-  have hset : (Smerge p) = if 2 ≤ count 1 p.parts then insert 1 (Ssplit p) else Ssplit p := by
-    ext z
-    simp only [Smerge, if_pos h1, Multiset.mem_toFinset]
-    have hz : z ∈ p.parts.erase 1 ↔ 0 < count z (p.parts.erase 1) := count_pos.symm
-    rw [hz]
-    by_cases hz1 : z = 1
-    · subst hz1
-      rw [count_erase_self]
-      split_ifs with h2
-      · simp only [Finset.mem_insert, true_or, iff_true]; omega
-      · simp only [Ssplit, Finset.mem_filter]; omega
-    · rw [count_erase_of_ne hz1, count_pos]
-      have hpos : z ∈ p.parts → 1 ≤ z := fun h => p.parts_pos h
-      split_ifs <;> simp only [Finset.mem_insert,hz1,false_or,Ssplit,Finset.mem_filter,
-        Multiset.mem_toFinset] <;>
-        exact ⟨fun h => ⟨h,by have := hpos h; omega⟩,And.left⟩
-  rw [hset]
-  split_ifs
-  · rw [Finset.card_insert_of_notMem (by simp [Ssplit])]
-  rfl
 
 /-- `T s = 2 + 3 + ... + (s + 1)`. -/
 def T (s : ℕ) : ℕ := riordanStart s + s
 
 lemma T_succ (s : ℕ) : T (s + 1) = T s + s + 2 := by
-  simp only [T, riordanStart]; ring
+  simp only [T, riordanStart]; omega
 
-lemma T_zero : T 0 = 0 := rfl
+lemma T_mono : Monotone T := monotone_nat_of_le_succ fun i => by rw [T_succ]; omega
 
-lemma T_ge (s : ℕ) : s ≤ T s := by
-  simp only [T]; omega
+lemma sum_Ico (m : ℕ) : ∑ x ∈ Finset.Ico 2 (m + 2), x = T m := by
+  induction m with
+  | zero => rfl
+  | succ m ih => rw [Nat.Ico_succ_right_eq_insert_Ico (by omega), Finset.sum_insert (by simp), ih, T_succ]; omega
 
-lemma gap {t s : ℕ} (h : t<s) : T t+2≤T s := by
-  have m : Monotone T := monotone_nat_of_le_succ fun i => by rw [T_succ]; omega
-  have e := m (show t+1≤s from h)
-  rw [T_succ] at e
-  omega
-
-lemma T_le_sum (A : Finset ℕ) (hA : ∀ x ∈ A, 2 ≤ x) : T A.card ≤ A.sum id := by
+lemma T_le_sum (A : Finset ℕ) (hA : ∀ x ∈ A, 2 ≤ x) : T A.card ≤ ∑ x ∈ A, x := by
   induction A using Finset.induction_on_max with
-  | empty => simp [T_zero]
+  | empty => simp [T, riordanStart]
   | insert a s hlt ih =>
     have ha : a ∉ s := fun h => lt_irrefl a (hlt a h)
+    rw [Finset.forall_mem_insert] at hA
     rw [Finset.card_insert_of_notMem ha, Finset.sum_insert ha, T_succ]
-    have h2 : ∀ x ∈ s, 2 ≤ x := fun x hx => hA x (Finset.mem_insert_of_mem hx)
-    have ih' := ih h2
-    have hsub : s ⊆ Finset.Ico 2 a := fun x hx => Finset.mem_Ico.mpr ⟨h2 x hx,hlt x hx⟩
-    have hcard := Finset.card_le_card hsub
-    rw [Nat.card_Ico] at hcard
-    have ha2 : 2 ≤ a := hA a (Finset.mem_insert_self a s)
-    simp only [id] at ih' ⊢
+    have := Finset.card_le_card (show s ⊆ Finset.Ico 2 a from
+      fun x hx => Finset.mem_Ico.2 ⟨hA.2 x hx, hlt x hx⟩)
+    rw [Nat.card_Ico] at this
+    have := ih hA.2
     omega
 
 /-- The degree as a function of the two statistics. -/
-def val (s j : ℕ) : ℕ := if j = 0 then s else if j = 1 then 2 * s else 2 * s + 1
+def val (s j : ℕ) : ℕ := if j = 0 then s else 2 * s + min (j - 1) 1
 
 lemma deg_eq {n : ℕ} (p : Nat.Partition n) :
-    graphDegree p = val (Ssplit p).card (count 1 p.parts) := by
+    graphDegree p = val (S p).card (count 1 p.parts) := by
   classical
-  have hset : (partitionGraph n).neighborSet p = ↑(NF p) := by
-    ext q
-    simp only [SimpleGraph.mem_neighborSet, Finset.mem_coe, mem_NF]
   have hdeg : graphDegree p = (NF p).card := by
+    have h : Nat.Partition.parts '' (partitionGraph n).neighborSet p = NF p := by
+      ext m
+      rw [Finset.mem_coe, mem_NF]
+      constructor
+      · rintro ⟨q, hq, rfl⟩
+        exact hq
+      · intro h
+        have : (∀ i ∈ m, 0 < i) ∧ m.sum = p.parts.sum := by
+          rcases h with ⟨k, r, h, rfl⟩ | ⟨k, r, rfl, h⟩ <;>
+            have := fun i => @p.parts_pos i <;> rw [h] at this ⊢ <;> simp_all <;> omega
+        exact ⟨⟨m, fun {i} => this.1 i, this.2.trans p.parts_sum⟩, h, rfl⟩
     unfold graphDegree
-    rw [← SimpleGraph.card_neighborSet_eq_degree, ← Nat.card_eq_fintype_card, hset,
-      Nat.card_coe_set_eq, Set.ncard_coe_finset]
-  rw [hdeg, NF_card, val]
+    rw [← SimpleGraph.card_neighborSet_eq_degree, ← Nat.card_eq_fintype_card, Nat.card_coe_set_eq,
+      ← Set.ncard_image_of_injective _ (fun a b => Nat.Partition.ext), h, Set.ncard_coe_finset]
+  have e : S p = (p.parts.erase 1).toFinset.erase 1 := by
+    ext x; simp +contextual [S, mem_erase_of_ne]
+  rw [hdeg, NF_card, val, M]
   by_cases h1 : 1 ∈ p.parts
-  · rw [Smerge_card p h1]
-    have hc := count_pos.2 h1
-    split_ifs <;> omega
-  · have hc : count 1 p.parts = 0 := count_eq_zero.2 h1
-    simp [Smerge, if_neg h1, hc]
+  · have := count_pos.2 h1
+    rw [if_pos h1, if_neg (by omega), e]
+    by_cases h2 : 1 ∈ p.parts.erase 1
+    · have := Finset.card_erase_add_one (mem_toFinset.2 h2)
+      have := count_pos.2 h2
+      rw [count_erase_self] at this
+      omega
+    · have := count_eq_zero.2 h2
+      rw [count_erase_self] at this
+      rw [Finset.erase_eq_of_notMem (mt mem_toFinset.1 h2)]
+      omega
+  · simp [h1]
 
 lemma stats {n} (p : Nat.Partition n) :
-    count 1 p.parts+T (Ssplit p).card≤n ∧
-    ((Ssplit p).card=0 → count 1 p.parts=n) := by
-  have h : n=count 1 p.parts+∑ x∈Ssplit p, p.parts.count x*x := by
-    have a : p.parts.toFinset ⊆ insert 1 (Ssplit p) := by
-      intro x hx
-      have mem := mem_toFinset.mp hx
-      have := p.parts_pos mem
-      exact Finset.mem_insert.mpr (or_iff_not_imp_left.mpr fun h =>
-        Finset.mem_filter.mpr ⟨hx,by omega⟩)
-    have e := Finset.sum_multiset_count_of_subset p.parts _ a
-    simpa [p.parts_sum,Finset.sum_insert (show 1∉Ssplit p by simp [Ssplit]),smul_eq_mul] using e
-  constructor
-  · conv_rhs => rw [h]
-    refine Nat.add_le_add_left ((T_le_sum _ (fun _ hx => (Finset.mem_filter.mp hx).2)).trans ?_) _
-    exact Finset.sum_le_sum fun x hx => Nat.le_mul_of_pos_left _
-      (count_pos.mpr (mem_toFinset.mp (Finset.mem_filter.mp hx).1))
-  intro z
-  rw [Finset.card_eq_zero] at z
-  simpa [z] using h.symm
+    count 1 p.parts + T (S p).card ≤ n ∧ ((S p).card = 0 → count 1 p.parts = n) := by
+  have e := Finset.sum_multiset_count_of_subset p.parts (insert 1 (S p))
+    (Finset.insert_erase_subset 1 _)
+  rw [Finset.sum_insert (show 1 ∉ S p by simp [S]), p.parts_sum, smul_eq_mul, mul_one] at e
+  have : T (S p).card ≤ ∑ x ∈ S p, count x p.parts • x :=
+    (T_le_sum _ fun x h => by
+      rw [S, Finset.mem_erase, mem_toFinset] at h; have := p.parts_pos h.2; omega).trans
+    (Finset.sum_le_sum fun x h => Nat.le_mul_of_pos_left _
+      (count_pos.2 (mem_toFinset.1 (Finset.mem_of_mem_erase h))))
+  exact ⟨by omega, fun z => by simp [Finset.card_eq_zero.1 z] at e; omega⟩
 
-lemma prev_T {s : ℕ} (hs : 1≤s) : T s=T (s-1)+(s-1)+2 := by
-  rw [←T_succ,Nat.sub_add_cancel hs]
+/-- A partition with `j` ones and other part values `U`. -/
+lemma build {n j : ℕ} (U : Finset ℕ) (hU : ∀ x ∈ U, 2 ≤ x) (h : j + ∑ x ∈ U, x = n) (hj : 0 < j) :
+    ∃ p : Nat.Partition n, graphDegree p = val U.card j := by
+  have h1 : 1 ∉ U := fun h => by have := hU 1 h; omega
+  refine ⟨⟨replicate j 1 + U.val, fun {i} hi => ?_, by simpa using h⟩, ?_⟩
+  · rcases mem_add.1 hi with hi | hi
+    · rw [eq_of_mem_replicate hi]; decide
+    · have := hU i hi; omega
+  · rw [deg_eq]
+    congr
+    · ext x
+      simp [S, hj.ne']
+      grind
+    · simp [h1]
 
-lemma sum_map_range (m : ℕ) : ((Multiset.range m).map (· + 2)).sum = T m := by
-  induction m with
-  | zero => simp [T_zero]
-  | succ m ih => rw [Multiset.range_succ, Multiset.map_cons, Multiset.sum_cons, ih, T_succ]; ring
-
-/-- A partition with `j` ones and part values `2, ..., s, R` (`s ≥ 1`). -/
-def build (n s j : ℕ) (hs : 1 ≤ s) (h : j + T s ≤ n) : Nat.Partition n where
-  parts := Multiset.replicate j 1 + (Multiset.range (s - 1)).map (· + 2) + {n - j - T (s - 1)}
-  parts_pos := by
-    intro i hi
-    have hT := prev_T hs
-    simp only [Multiset.mem_add, Multiset.mem_replicate, Multiset.mem_map, Multiset.mem_range,
-      Multiset.mem_singleton] at hi
-    rcases hi with (⟨_, rfl⟩ | ⟨a, _, rfl⟩) | rfl
-    · norm_num
-    · omega
-    · omega
-  parts_sum := by
-    have hT := prev_T hs
-    simp only [Multiset.sum_add, Multiset.sum_replicate, smul_eq_mul, mul_one, sum_map_range,
-      Multiset.sum_singleton]
-    omega
-
-lemma build_count (n s j : ℕ) (hs : 1 ≤ s) (h : j + T s ≤ n) :
-    count 1 (build n s j hs h).parts = j := by
-  have hT := prev_T hs
-  simp only [build, Multiset.count_add, Multiset.count_replicate_self, Multiset.count_singleton]
-  have h0 : count 1 ((Multiset.range (s - 1)).map (· + 2)) = 0 := by
-    rw [count_eq_zero]
-    simp
-  rw [h0]
-  split_ifs <;> omega
-
-lemma build_split (n s j : ℕ) (hs : 1 ≤ s) (h : j + T s ≤ n) :
-    (Ssplit (build n s j hs h)).card = s := by
-  have hT := prev_T hs
-  have hset : Ssplit (build n s j hs h) =
-      insert (n - j - T (s - 1)) ((Finset.range (s - 1)).image (· + 2)) := by
-    ext z
-    simp only [Ssplit, build, Finset.mem_filter, Multiset.mem_toFinset, Multiset.mem_add,
-      Multiset.mem_replicate, Multiset.mem_map, Multiset.mem_range, Multiset.mem_singleton,
-      Finset.mem_insert, Finset.mem_image, Finset.mem_range]
-    constructor
-    · rintro ⟨(⟨_, rfl⟩ | h1) | rfl, h2⟩
-      · omega
-      · exact Or.inr h1
-      · exact Or.inl rfl
-    · rintro (rfl | ⟨a, ha, rfl⟩)
-      · exact ⟨Or.inr rfl, by omega⟩
-      · exact ⟨Or.inl (Or.inr ⟨a, ha, rfl⟩), by omega⟩
-  rw [hset, Finset.card_insert_of_notMem, Finset.card_image_of_injective _ (add_left_injective 2),
-    Finset.card_range]
-  · omega
-  · simp only [Finset.mem_image, Finset.mem_range, not_exists, not_and]
-    intro a ha he
-    omega
-
-/-- The all-ones partition. -/
-def ones (n : ℕ) : Nat.Partition n where
-  parts := Multiset.replicate n 1
-  parts_pos := by
-    intro i hi
-    rw [Multiset.mem_replicate] at hi
-    omega
-  parts_sum := by simp
-
-lemma ones_val (n : ℕ) (hn : 2 ≤ n) : graphDegree (ones n) = 1 := by
-  rw [deg_eq]
-  have hs : (Ssplit (ones n)).card = 0 := by
-    rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
-    intro z hz
-    simp only [Ssplit, ones, Finset.mem_filter, Multiset.mem_toFinset, Multiset.mem_replicate] at hz
-    omega
-  rw [hs]
-  simp only [ones, Multiset.count_replicate_self, val]
-  split_ifs <;> omega
-
-/-- The degree set. -/
-def A1 (n : ℕ) : Finset ℕ := (Finset.Icc 1 n).filter (fun t => T t + 1 ≤ n)
+def A1 (n : ℕ) : Finset ℕ := (Finset.range (n + 1)).filter (fun t => 0 < t ∧ T t + 1 ≤ n)
 def A2 (n : ℕ) : Finset ℕ := (Finset.range (n + 1)).filter (fun t => T t + 2 ≤ n)
-def E (n : ℕ) : Finset ℕ := (A1 n).image (fun t => 2 * t) ∪ (A2 n).image (fun t => 2 * t + 1)
 
-lemma range_eq (n : ℕ) (hn : 2 ≤ n) : Set.range (@graphDegree n) = ↑(E n) := by
+lemma mA1 {n t : ℕ} : t ∈ A1 n ↔ 0 < t ∧ T t + 1 ≤ n := by simp [A1, T]; omega
+
+lemma mA2 {n t : ℕ} : t ∈ A2 n ↔ T t + 2 ≤ n := by
+  rw [A2, Finset.mem_filter, Finset.mem_range]; unfold T; omega
+
+lemma range_eq (n : ℕ) (hn : 2 ≤ n) :
+    Set.range (@graphDegree n) = ↑((A1 n).image (2 * ·) ∪ (A2 n).image (2 * · + 1)) := by
   ext v
-  simp only [Set.mem_range, Finset.mem_coe, E, Finset.mem_union, Finset.mem_image, A1, A2,
-    Finset.mem_filter, Finset.mem_Icc, Finset.mem_range]
+  simp only [Set.mem_range, Finset.mem_coe, Finset.mem_union, Finset.mem_image, mA1, mA2]
   constructor
   · rintro ⟨p, rfl⟩
-    rw [deg_eq]
-    obtain ⟨hb,hz⟩ := stats p
-    set s := (Ssplit p).card
-    set j := count 1 p.parts
-    have := T_ge s
-    unfold val
-    split_ifs with h g
-    · have hp : 0<s := by by_contra! u; have := hz (by omega); omega
-      have := gap (by omega : s/2<s)
-      by_cases he : 2*(s/2)=s
-      · exact Or.inl ⟨s/2,⟨⟨by omega,by omega⟩,by omega⟩,he⟩
-      exact Or.inr ⟨s/2,⟨by omega,by omega⟩,by omega⟩
-    · have hp : 0<s := by by_contra! u; have := hz (by omega); omega
-      exact Or.inl ⟨s,⟨⟨hp,by omega⟩,by omega⟩,rfl⟩
-    exact Or.inr ⟨s,⟨by omega,by omega⟩,rfl⟩
-  · rintro (⟨t, ⟨⟨ht1, _⟩, hT⟩, rfl⟩ | ⟨t, ⟨_, hT⟩, rfl⟩)
-    · refine ⟨build n t 1 ht1 (by omega), ?_⟩
-      rw [deg_eq, build_split, build_count]
+    rw [deg_eq, val]
+    obtain ⟨hb, hz⟩ := stats p
+    generalize (S p).card = s at hb hz ⊢
+    generalize count 1 p.parts = j at hb hz ⊢
+    split_ifs with h
+    · have : 0 < s := by by_contra! u; have := hz (by omega); omega
+      obtain ⟨t, e | e⟩ := Nat.even_or_odd' s <;>
+      have := T_succ t <;>
+      have := T_mono (show t + 1 ≤ s by omega)
+      · exact Or.inl ⟨t, by omega, e.symm⟩
+      · exact Or.inr ⟨t, by omega, e.symm⟩
+    · obtain h1 | h1 : j = 1 ∨ 2 ≤ j := by omega
+      · have : 0 < s := by by_contra! u; have := hz (by omega); omega
+        exact Or.inl ⟨s, ⟨this, by omega⟩, by omega⟩
+      · exact Or.inr ⟨s, by omega, by omega⟩
+  · rintro (⟨t, ⟨ht, hT⟩, rfl⟩ | ⟨t, hT, rfl⟩)
+    · obtain ⟨k, rfl⟩ : ∃ k, t = k + 1 := ⟨t - 1, by omega⟩
+      rw [T_succ] at hT
+      have hk : n - 1 - T k ∉ Finset.Ico 2 (k + 2) := by simp; omega
+      obtain ⟨p, hp⟩ := build (n := n) (j := 1) (insert (n - 1 - T k) (Finset.Ico 2 (k + 2)))
+        ((Finset.forall_mem_insert ..).2 ⟨by omega, fun x h => (Finset.mem_Ico.1 h).1⟩)
+        (by rw [Finset.sum_insert hk, sum_Ico]; omega) one_pos
+      refine ⟨p, ?_⟩
+      rw [hp, Finset.card_insert_of_notMem hk]
       simp [val]
-    · by_cases ht : t = 0
-      · subst ht
-        exact ⟨ones n, ones_val n hn⟩
-      · refine ⟨build n t 2 (by omega) (by omega), ?_⟩
-        rw [deg_eq, build_split, build_count]
-        simp [val]
+    · obtain ⟨p, hp⟩ := build (n := n) (j := n - T t) (Finset.Ico 2 (t + 2))
+        (fun x h => (Finset.mem_Ico.1 h).1) (by rw [sum_Ico]; omega) (by omega)
+      refine ⟨p, ?_⟩
+      rw [hp, val, if_neg (by omega), Nat.card_Ico]
+      omega
 
-lemma E_card (n : ℕ) : (E n).card = (A1 n).card + (A2 n).card := by
-  rw [E, Finset.card_union_of_disjoint, Finset.card_image_of_injective _ (fun a b h => by omega),
-    Finset.card_image_of_injective _ (fun a b h => by omega)]
-  rw [Finset.disjoint_left]
-  intro v hv hv'
-  simp only [Finset.mem_image] at hv hv'
-  obtain ⟨a, _, rfl⟩ := hv
-  obtain ⟨b, _, hb⟩ := hv'
-  omega
+lemma row (n r : ℕ) : riordanRow n r =
+    (if T r + 2 ≤ n then 1 else 0) + (if 0 < r ∧ T r + 1 ≤ n then 1 else 0) := by
+  cases r with
+  | zero => simp [riordanRow, riordanEntry, riordanStart, T]
+  | succ m =>
+    rw [riordanRow, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_eq_zero]
+    · rw [show riordanStart (m + 1) + m + 2 = T (m + 1) + 1 by unfold T; omega]
+      unfold T
+      simp [riordanEntry, add_comm]
+    · intro c hc
+      rw [Finset.mem_range] at hc
+      simp [riordanEntry, hc.ne, show c ≠ m + 1 by omega]
 
-lemma row_zero (n : ℕ) (hn : 2 ≤ n) : riordanRow n 0 = 1 := by
-  simp [riordanRow, riordanStart, riordanEntry]
-  omega
-
-lemma row_succ (n m : ℕ) : riordanRow n (m + 1) =
-    (if T (m + 1) + 1 ≤ n then 1 else 0) + (if T (m + 1) + 2 ≤ n then 1 else 0) := by
-  rw [riordanRow, Finset.sum_range_succ, Finset.sum_range_succ]
-  have h0 : ∑ c ∈ Finset.range m,
-      (if riordanStart (m + 1) + c + 2 ≤ n then riordanEntry (m + 1) c else 0) = 0 := by
-    apply Finset.sum_eq_zero
-    intro c hc
-    rw [Finset.mem_range] at hc
-    simp [riordanEntry,show c≠m+1 by omega,hc.ne]
-  rw [h0]
-  simp [riordanEntry,T,show riordanStart (m+1)+m+2=riordanStart (m+1)+(m+1)+1 by omega] <;> rfl
-
-lemma rhs_eq (n : ℕ) (hn : 2 ≤ n) : riordanPartialSum n = (A1 n).card + (A2 n).card := by
-  have hrow : ∀ r ∈ Finset.Icc 1 n, riordanRow n r =
-      (if T r + 1 ≤ n then 1 else 0) + (if T r + 2 ≤ n then 1 else 0) := by
-    intro r hr
-    obtain ⟨m, rfl⟩ : ∃ m, r = m + 1 := ⟨r - 1, by simp only [Finset.mem_Icc] at hr; omega⟩
-    exact row_succ n m
-  rw [riordanPartialSum, row_zero n hn, Finset.sum_congr rfl hrow, Finset.sum_add_distrib,
-    Finset.sum_boole, Finset.sum_boole]
-  have hA2 : A2 n = insert 0 ((Finset.Icc 1 n).filter (fun t => T t + 2 ≤ n)) := by
-    ext t
-    simp only [A2, Finset.mem_filter, Finset.mem_range, Finset.mem_insert, Finset.mem_Icc]
-    by_cases ht : t=0
-    · subst t; simp [T_zero]; omega
-    omega
-  rw [hA2, Finset.card_insert_of_notMem (by simp)]
-  simp only [A1, Nat.cast_id]
-  ring
+lemma rhs_eq (n : ℕ) : riordanPartialSum n = (A1 n).card + (A2 n).card := by
+  rw [A1, A2, Finset.card_filter, Finset.card_filter, add_comm, ← Finset.sum_add_distrib]
+  simp only [← row]
+  rw [show Finset.range (n + 1) = insert 0 (Finset.Icc 1 n) by ext; simp; omega,
+    Finset.sum_insert (by simp)]
+  rfl
 
 end A241151Proof
 
 open A241151Proof in
 theorem OMA.solution : type_of% @OMA.S_oeis_a241151.main := by
   intro n hn
-  rw [range_eq n hn, Set.ncard_coe_finset, E_card, rhs_eq n hn]
+  rw [range_eq n hn, Set.ncard_coe_finset, rhs_eq, Finset.card_union_of_disjoint,
+    Finset.card_image_of_injective _ (fun a b h => by omega),
+    Finset.card_image_of_injective _ (fun a b h => by omega)]
+  simp only [Finset.disjoint_left, Finset.mem_image]
+  rintro _ ⟨a, _, rfl⟩ ⟨b, _, h⟩
+  omega
