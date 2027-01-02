@@ -1,154 +1,142 @@
 import OMAStatements.S_mo_326022_c2
+import Mathlib
+
+/-!
+Credit: @asieke
+-/
+
+namespace OMA.S_mo_326022_c2_Proof
 
 open OMA.S_mo_326022_c2
 
-namespace OMA.P_mo_326022_c2
-
-lemma binomConv_succ (f h : ℕ → ℝ) (n : ℕ) :
+private lemma binomConv_succ (f h : ℕ → ℝ) (n : ℕ) :
     binomConv f h (n + 1) =
-      binomConv (fun k => f (k + 1)) h n + binomConv f (fun k => h (k + 1)) n := by
+      binomConv f (fun k => h (k + 1)) n + binomConv (fun k => f (k + 1)) h n := by
   unfold binomConv
-  rw [Finset.sum_range_succ, Finset.sum_range_succ']
-  simp only [Nat.choose_self, Nat.cast_one, one_mul, Nat.sub_self, Nat.choose_zero_right,
-    Nat.sub_zero]
+  rw [Finset.sum_range_succ']
   have hsplit :
-      ∑ k ∈ Finset.range n, (Nat.choose (n + 1) (k + 1) : ℝ) * f (k + 1) * h (n - k) =
-      ∑ k ∈ Finset.range n, (Nat.choose n k : ℝ) * f (k + 1) * h (n - k) +
-      ∑ k ∈ Finset.range n, (Nat.choose n (k + 1) : ℝ) * f (k + 1) * h (n - k) := by
+      (∑ k ∈ Finset.range (n + 1),
+          (Nat.choose (n + 1) (k + 1) : ℝ) * f (k + 1) * h (n + 1 - (k + 1))) =
+        (∑ k ∈ Finset.range (n + 1),
+          (Nat.choose n (k + 1) : ℝ) * f (k + 1) * h (n - k)) +
+        (∑ k ∈ Finset.range (n + 1),
+          (Nat.choose n k : ℝ) * f (k + 1) * h (n - k)) := by
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Nat.choose_succ_succ, Nat.cast_add]
+    rw [Nat.add_sub_add_right, Nat.choose_succ_succ]
+    push_cast
     ring
-  simp only [Nat.add_sub_add_right]
   rw [hsplit]
-  have h1 :
-      ∑ k ∈ Finset.range (n + 1), (Nat.choose n k : ℝ) * f (k + 1) * h (n - k) =
-      ∑ k ∈ Finset.range n, (Nat.choose n k : ℝ) * f (k + 1) * h (n - k) +
-        f (n + 1) * h 0 := by
-    rw [Finset.sum_range_succ]
-    simp
-  have h2 :
-      ∑ k ∈ Finset.range (n + 1), (Nat.choose n k : ℝ) * f k * h (n - k + 1) =
-      f 0 * h (n + 1) +
-        ∑ k ∈ Finset.range n, (Nat.choose n (k + 1) : ℝ) * f (k + 1) * h (n - k) := by
-    rw [Finset.sum_range_succ']
-    simp only [Nat.choose_zero_right, Nat.cast_one, one_mul, Nat.sub_zero]
-    rw [add_comm]
+  have hshift :
+      (∑ k ∈ Finset.range (n + 1),
+          (Nat.choose n (k + 1) : ℝ) * f (k + 1) * h (n - k)) +
+        (Nat.choose (n + 1) 0 : ℝ) * f 0 * h (n + 1 - 0) =
+      ∑ k ∈ Finset.range (n + 1),
+        (Nat.choose n k : ℝ) * f k * h (n - k + 1) := by
+    rw [Finset.sum_range_succ (fun k => (Nat.choose n (k + 1) : ℝ) * f (k + 1) * h (n - k)) n]
+    rw [Nat.choose_eq_zero_of_lt (Nat.lt_succ_self n)]
+    rw [Finset.sum_range_succ' (fun k => (Nat.choose n k : ℝ) * f k * h (n - k + 1)) n]
+    simp only [Nat.cast_zero, zero_mul, add_zero, Nat.choose_zero_right, Nat.cast_one, one_mul,
+      Nat.sub_zero]
     congr 1
     refine Finset.sum_congr rfl fun k hk => ?_
     have hk' : k < n := Finset.mem_range.mp hk
-    have : n - (k + 1) + 1 = n - k := by omega
-    rw [this]
-  rw [h1, h2]
+    have hsub : n - (k + 1) + 1 = n - k := by omega
+    rw [hsub]
+  linarith
+
+private lemma binomConv_comm (f h : ℕ → ℝ) (n : ℕ) :
+    binomConv f h n = binomConv h f n := by
+  unfold binomConv
+  rw [← Finset.sum_range_reflect _ (n + 1)]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  have hk' : k ≤ n := Nat.le_of_lt_succ (Finset.mem_range.mp hk)
+  simp only [Nat.add_sub_cancel]
+  rw [Nat.choose_symm hk', Nat.sub_sub_self hk']
   ring
 
-lemma binomConv_gaussMoment_left_succ (C : ℝ) (h : ℕ → ℝ) (n : ℕ) :
-    binomConv (fun k => gaussMoment C (k + 1)) h (n + 1) =
-      ((n + 1 : ℕ) : ℝ) * C * binomConv (gaussMoment C) h n := by
+private lemma binomConv_shift_gaussMoment (A : ℝ) (h : ℕ → ℝ) (n : ℕ) :
+    binomConv (fun k => gaussMoment A (k + 1)) h (n + 1) =
+      ((n + 1 : ℕ) : ℝ) * A * binomConv (gaussMoment A) h n := by
   unfold binomConv
-  rw [Finset.sum_range_succ']
+  rw [Finset.sum_range_succ', Finset.mul_sum]
   simp only [Nat.choose_zero_right, Nat.cast_one, one_mul, gaussMoment, zero_mul, add_zero]
-  rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [Nat.add_sub_add_right]
-  have hch : ((n + 1).choose (k + 1) : ℝ) * ((k + 1 : ℕ) : ℝ) =
-      ((n + 1 : ℕ) : ℝ) * (n.choose k : ℝ) := by
-    have hnat : (n + 1).choose (k + 1) * (k + 1) = (n + 1) * n.choose k := by
-      have := Nat.add_one_mul_choose_eq n k
-      linarith
-    exact_mod_cast hnat
-  change ((n + 1).choose (k + 1) : ℝ) * (((k + 1 : ℕ) : ℝ) * C * gaussMoment C k) * h (n - k) =
-    ((n + 1 : ℕ) : ℝ) * C * ((n.choose k : ℝ) * gaussMoment C k * h (n - k))
-  calc ((n + 1).choose (k + 1) : ℝ) * (((k + 1 : ℕ) : ℝ) * C * gaussMoment C k) * h (n - k)
-      = (((n + 1).choose (k + 1) : ℝ) * ((k + 1 : ℕ) : ℝ)) * (C * gaussMoment C k * h (n - k)) := by ring
-    _ = (((n + 1 : ℕ) : ℝ) * (n.choose k : ℝ)) * (C * gaussMoment C k * h (n - k)) := by rw [hch]
-    _ = ((n + 1 : ℕ) : ℝ) * C * ((n.choose k : ℝ) * gaussMoment C k * h (n - k)) := by ring
+  rw [Nat.add_sub_add_right]
+  have hch :
+      ((Nat.choose (n + 1) (k + 1) : ℕ) : ℝ) * ((k + 1 : ℕ) : ℝ) =
+        ((n + 1 : ℕ) : ℝ) * (Nat.choose n k : ℝ) := by
+    exact_mod_cast (Nat.add_one_mul_choose_eq n k).symm
+  calc
+    (Nat.choose (n + 1) (k + 1) : ℝ) * (((k + 1 : ℕ) : ℝ) * A * gaussMoment A k) * h (n - k)
+        = ((Nat.choose (n + 1) (k + 1) : ℝ) * ((k + 1 : ℕ) : ℝ)) *
+            (A * gaussMoment A k * h (n - k)) := by ring
+    _ = (((n + 1 : ℕ) : ℝ) * (Nat.choose n k : ℝ)) *
+            (A * gaussMoment A k * h (n - k)) := by rw [hch]
+    _ = ((n + 1 : ℕ) : ℝ) * A * ((Nat.choose n k : ℝ) * gaussMoment A k * h (n - k)) := by ring
 
-lemma binomConv_gaussMoment_right_succ (C : ℝ) (f : ℕ → ℝ) (n : ℕ) :
-    binomConv f (fun k => gaussMoment C (k + 1)) (n + 1) =
-      ((n + 1 : ℕ) : ℝ) * C * binomConv f (gaussMoment C) n := by
-  unfold binomConv
-  rw [Finset.sum_range_succ]
-  simp only [Nat.choose_self, Nat.cast_one, one_mul, Nat.sub_self, gaussMoment, mul_zero, add_zero]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have hk' : k < n + 1 := Finset.mem_range.mp hk
-  have hsub : n + 1 - k = (n - k) + 1 := by omega
-  rw [hsub]
-  have hch : ((n + 1).choose k : ℝ) * ((n - k + 1 : ℕ) : ℝ) =
-      ((n + 1 : ℕ) : ℝ) * (n.choose k : ℝ) := by
-    have hnat : (n + 1).choose k * (n - k + 1) = (n + 1) * n.choose k := by
-      have h1 : n + 1 - k = n - k + 1 := by omega
-      rw [← h1]
-      have h2 := Nat.choose_succ_right_eq (n + 1) k
-      have h3 := Nat.add_one_mul_choose_eq n k
-      linarith
-    exact_mod_cast hnat
-  change ((n + 1).choose k : ℝ) * f k * (((n - k + 1 : ℕ) : ℝ) * C * gaussMoment C (n - k)) =
-    ((n + 1 : ℕ) : ℝ) * C * ((n.choose k : ℝ) * f k * gaussMoment C (n - k))
-  calc ((n + 1).choose k : ℝ) * f k * (((n - k + 1 : ℕ) : ℝ) * C * gaussMoment C (n - k))
-      = (((n + 1).choose k : ℝ) * ((n - k + 1 : ℕ) : ℝ)) * (C * f k * gaussMoment C (n - k)) := by ring
-    _ = (((n + 1 : ℕ) : ℝ) * (n.choose k : ℝ)) * (C * f k * gaussMoment C (n - k)) := by rw [hch]
-    _ = ((n + 1 : ℕ) : ℝ) * C * ((n.choose k : ℝ) * f k * gaussMoment C (n - k)) := by ring
-
-lemma binomConv_inv (C : ℝ) :
-    ∀ n : ℕ, 1 ≤ n → binomConv (gaussMoment (-C)) (gaussMoment C) n = 0
-  | 0, h => by omega
-  | 1, _ => by
-      simp [binomConv, Finset.sum_range_succ, gaussMoment]
-  | n + 2, _ => by
-      rw [binomConv_succ, binomConv_gaussMoment_left_succ, binomConv_gaussMoment_right_succ]
+private lemma binomConv_gaussMoment (A B : ℝ) :
+    ∀ n : ℕ, binomConv (gaussMoment A) (gaussMoment B) n = gaussMoment (A + B) n
+  | 0 => by simp [binomConv, gaussMoment]
+  | 1 => by simp [binomConv, Finset.sum_range_succ, gaussMoment]
+  | n + 2 => by
+      rw [binomConv_succ, binomConv_comm (gaussMoment A),
+        binomConv_shift_gaussMoment, binomConv_shift_gaussMoment,
+        binomConv_comm (gaussMoment B), binomConv_gaussMoment A B n, gaussMoment]
       ring
 
-lemma binomConv_unique (C : ℝ) (g₁ g₂ : ℕ → ℝ)
-    (h0₁ : g₁ 0 = 1) (h0₂ : g₂ 0 = 1)
-    (h₁ : ∀ n : ℕ, 1 ≤ n → binomConv g₁ (gaussMoment C) n = 0)
-    (h₂ : ∀ n : ℕ, 1 ≤ n → binomConv g₂ (gaussMoment C) n = 0) :
-    g₁ = g₂ := by
-  funext n
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    cases n with
-    | zero => rw [h0₁, h0₂]
-    | succ m =>
-      have e1 := h₁ (m + 1) (Nat.succ_pos m)
-      have e2 := h₂ (m + 1) (Nat.succ_pos m)
-      unfold binomConv at e1 e2
-      rw [Finset.sum_range_succ] at e1 e2
-      simp only [Nat.choose_self, Nat.cast_one, one_mul, Nat.sub_self, gaussMoment, mul_one] at e1 e2
-      have hsum :
-          ∑ k ∈ Finset.range (m + 1),
-            (Nat.choose (m + 1) k : ℝ) * g₁ k * gaussMoment C (m + 1 - k) =
-          ∑ k ∈ Finset.range (m + 1),
-            (Nat.choose (m + 1) k : ℝ) * g₂ k * gaussMoment C (m + 1 - k) := by
-        refine Finset.sum_congr rfl fun k hk => ?_
-        rw [ih k (Finset.mem_range.mp hk)]
-      linarith
+private lemma gaussMoment_zero : ∀ n : ℕ, 1 ≤ n → gaussMoment 0 n = 0
+  | 0, h => by omega
+  | 1, _ => rfl
+  | n + 2, _ => by simp [gaussMoment]
 
-lemma wickPoly_recurrence (C : ℝ) (n : ℕ) (x : ℝ) :
-    wickPoly (gaussMoment (-C)) (n + 2) x =
-      x * wickPoly (gaussMoment (-C)) (n + 1) x -
-        ((n + 1 : ℕ) : ℝ) * C * wickPoly (gaussMoment (-C)) n x := by
-  have hw : ∀ m, wickPoly (gaussMoment (-C)) m x = binomConv (gaussMoment (-C)) (fun k => x ^ k) m :=
-    fun _ => rfl
-  rw [hw, hw, hw, binomConv_succ, binomConv_gaussMoment_left_succ]
-  have hpow : binomConv (gaussMoment (-C)) (fun k => x ^ (k + 1)) (n + 1) =
-      x * binomConv (gaussMoment (-C)) (fun k => x ^ k) (n + 1) := by
-    unfold binomConv
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    dsimp only
-    rw [pow_succ]
-    ring
-  rw [hpow]
-  ring
+private lemma binomConv_mul_right (f h : ℕ → ℝ) (x : ℝ) (n : ℕ) :
+    binomConv f (fun k => x * h k) n = x * binomConv f h n := by
+  unfold binomConv
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun k _ => by ring
 
-end OMA.P_mo_326022_c2
+end OMA.S_mo_326022_c2_Proof
 
+open OMA.S_mo_326022_c2 OMA.S_mo_326022_c2_Proof in
 theorem OMA.solution : type_of% @OMA.S_mo_326022_c2.main := by
   intro C
-  refine ⟨⟨gaussMoment (-C), ⟨rfl, OMA.P_mo_326022_c2.binomConv_inv C⟩, ?_⟩,
-    ⟨rfl, OMA.P_mo_326022_c2.binomConv_inv C⟩, OMA.P_mo_326022_c2.wickPoly_recurrence C⟩
-  rintro g ⟨hg0, hgn⟩
-  exact OMA.P_mo_326022_c2.binomConv_unique C g (gaussMoment (-C)) hg0 rfl hgn
-    (OMA.P_mo_326022_c2.binomConv_inv C)
+  have h_inv :
+      gaussMoment (-C) 0 = 1 ∧
+        ∀ n : ℕ, 1 ≤ n → binomConv (gaussMoment (-C)) (gaussMoment C) n = 0 := by
+    refine ⟨rfl, fun n hn => ?_⟩
+    rw [binomConv_gaussMoment, neg_add_cancel]
+    exact gaussMoment_zero n hn
+  refine ⟨⟨gaussMoment (-C), h_inv, ?_⟩, h_inv, ?_⟩
+  · rintro g ⟨hg0, hg⟩
+    funext n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      cases n with
+      | zero =>
+        rw [hg0]
+        rfl
+      | succ m =>
+        have h1 := hg (m + 1) (Nat.succ_le_succ (Nat.zero_le m))
+        have h2 := h_inv.2 (m + 1) (Nat.succ_le_succ (Nat.zero_le m))
+        unfold binomConv at h1 h2
+        rw [Finset.sum_range_succ] at h1 h2
+        simp only [Nat.choose_self, Nat.cast_one, one_mul, Nat.sub_self, gaussMoment,
+          mul_one] at h1 h2
+        have hsum :
+            (∑ k ∈ Finset.range (m + 1),
+                (Nat.choose (m + 1) k : ℝ) * g k * gaussMoment C (m + 1 - k)) =
+            (∑ k ∈ Finset.range (m + 1),
+                (Nat.choose (m + 1) k : ℝ) * gaussMoment (-C) k * gaussMoment C (m + 1 - k)) :=
+          Finset.sum_congr rfl fun k hk => by rw [ih k (Finset.mem_range.mp hk)]
+        linarith
+  · intro n x
+    change binomConv (gaussMoment (-C)) (fun k => x ^ k) (n + 2) =
+      x * binomConv (gaussMoment (-C)) (fun k => x ^ k) (n + 1) -
+        ((n + 1 : ℕ) : ℝ) * C * binomConv (gaussMoment (-C)) (fun k => x ^ k) n
+    rw [binomConv_succ, binomConv_shift_gaussMoment]
+    have hpow : (fun k => x ^ (k + 1)) = (fun k => x * x ^ k) := by
+      funext k
+      ring
+    rw [hpow, binomConv_mul_right]
+    ring
