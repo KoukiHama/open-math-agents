@@ -5,36 +5,10 @@ Wilson’s truncated transversal design recursion. The array gluing argument gen
 -/
 /-! Generalized from @ptc-prover-bot, merged PR 3230, commit 02c8589. -/
 namespace W724
+open Finset Erdos724 Function
+
 def IsOA {α : Type*} (k : ℕ) (S : Set (Fin k → α)) : Prop :=
   ∀ a b : Fin k, a ≠ b → Set.BijOn (fun r => (r a, r b)) S Set.univ
-
-variable {T U M : Type*} {d : ℕ}
-
-def rowA (β : Fin (d+1) → T) (r : Fin d → M) : Fin d → (T × M) ⊕ U :=
-  fun g => Sum.inl (β g.castSucc, r g)
-
-def rowB (β : Fin (d+1) → T) (k : U) (r : Fin d → Option M) : Fin d → (T × M) ⊕ U :=
-  fun g => match r g with
-    | none => Sum.inr k
-    | some s => Sum.inl (β g.castSucc, s)
-
-def rowC (r : Fin d → U) : Fin d → (T × M) ⊕ U := fun g => Sum.inr (r g)
-
-def W (S5 : Set (Fin (d+1) → T)) (S3 : Set (Fin d → M)) (S4 : Set (Fin d → Option M))
-    (SU : Set (Fin d → U)) (ι : U → T) : Set (Fin d → (T × M) ⊕ U) :=
-  {x | ∃ β ∈ S5, (∀ k, ι k ≠ β (Fin.last d)) ∧ ∃ r ∈ S3, x = rowA β r} ∪
-  {x | ∃ β ∈ S5, ∃ k, ι k = β (Fin.last d) ∧ ∃ r ∈ S4, r ≠ (fun _ => none) ∧ x = rowB β k r} ∪
-  {x | ∃ r ∈ SU, x = rowC r}
-
-lemma rowB_eq_inl {β : Fin (d+1) → T} {k : U} {r : Fin d → Option M} {g : Fin d} {p : T × M} :
-    rowB β k r g = Sum.inl p ↔ ∃ s, r g = some s ∧ p = (β g.castSucc, s) := by
-  unfold rowB
-  cases r g <;> simp [eq_comm]
-
-lemma rowB_eq_inr {β : Fin (d+1) → T} {k : U} {r : Fin d → Option M} {g : Fin d} {k' : U} :
-    rowB β k r g = Sum.inr k' ↔ r g = none ∧ k = k' := by
-  unfold rowB
-  cases r g <;> simp
 
 lemma inj_of {α : Type*} {k : ℕ} {S : Set (Fin k → α)} (h : IsOA k S) {a b : Fin k} (hab : a ≠ b)
     {r r' : Fin k → α} (hr : r ∈ S) (hr' : r' ∈ S) (h1 : r a = r' a) (h2 : r b = r' b) : r = r' :=
@@ -42,276 +16,146 @@ lemma inj_of {α : Type*} {k : ℕ} {S : Set (Fin k → α)} (h : IsOA k S) {a b
 
 lemma ex_of {α : Type*} {k : ℕ} {S : Set (Fin k → α)} (h : IsOA k S) {a b : Fin k} (hab : a ≠ b)
     (x y : α) : ∃ r ∈ S, r a = x ∧ r b = y := by
-  obtain ⟨r, hr, he⟩ := (h a b hab).surjOn (Set.mem_univ (x, y))
-  exact ⟨r, hr, (Prod.ext_iff.mp he).1, (Prod.ext_iff.mp he).2⟩
+  simpa [Prod.ext_iff] using (h a b hab).surjOn (Set.mem_univ (x, y))
 
-theorem wilson_OA {S5 : Set (Fin (d+1) → T)} {S3 : Set (Fin d → M)}
+variable {T U M : Type*} {d : ℕ}
+
+def row (β : Fin (d+1) → T) (k : U) (r : Fin d → Option M) : Fin d → (T × M) ⊕ U :=
+  fun g => (r g).elim (.inr k) fun v => .inl (β g.castSucc, v)
+
+lemma row_inr {β : Fin (d+1) → T} {k v : U} {r : Fin d → Option M} {g} (h : row β k r g = .inr v) :
+    r g = none := by
+  unfold row at h; cases hr : r g <;> simp [hr] at h ⊢
+
+theorem glue [Nonempty U] {S5 : Set (Fin (d+1) → T)} {S3 : Set (Fin d → M)}
     {S4 : Set (Fin d → Option M)} {SU : Set (Fin d → U)} {ι : U → T}
     (h5 : IsOA (d+1) S5) (h3 : IsOA d S3) (h4 : IsOA d S4) (hnone : (fun _ => none) ∈ S4)
-    (hU : IsOA d SU) (hι : Function.Injective ι) : IsOA d (W S5 S3 S4 SU ι) := by
+    (hU : IsOA d SU) (hι : Injective ι) : ∃ S : Set (Fin d → (T × M) ⊕ U), IsOA d S := by
   classical
-  intro a b hab
-  have hab' : a.castSucc ≠ b.castSucc := fun h => hab (Fin.castSucc_injective _ h)
-  have ha4 : a.castSucc ≠ Fin.last d := Fin.castSucc_ne_last a
-  have hb4 : b.castSucc ≠ Fin.last d := Fin.castSucc_ne_last b
-  -- a row of S4 with two `none` entries at a, b is the all-none row
-  have allnone : ∀ r ∈ S4, r a = none → r b = none → r = fun _ => none := fun r hr h1 h2 =>
-    inj_of h4 hab hr hnone h1 h2
-  refine ⟨fun _ _ => Set.mem_univ _, ?_, ?_⟩
-  · -- injectivity
-    rintro x hx y hy hxy
-    simp only [Prod.mk.injEq] at hxy
-    obtain ⟨hxa, hxb⟩ := hxy
-    rcases hx with (⟨β, hβ, hβι, r, hr, rfl⟩ | ⟨β, hβ, k, hk, r, hr, hrn, rfl⟩) | ⟨r, hr, rfl⟩ <;>
-    rcases hy with (⟨γ, hγ, hγι, s, hs, rfl⟩ | ⟨γ, hγ, k', hk', s, hs, hsn, rfl⟩) | ⟨s, hs, rfl⟩
-    -- A A
-    · simp only [rowA, Sum.inl.injEq, Prod.mk.injEq] at hxa hxb
-      rw [inj_of h5 hab' hβ hγ hxa.1 hxb.1, inj_of h3 hab hr hs hxa.2 hxb.2]
-    -- A B
-    · exfalso
-      obtain ⟨s1, hs1, e1⟩ := rowB_eq_inl.mp hxa.symm
-      obtain ⟨s2, hs2, e2⟩ := rowB_eq_inl.mp hxb.symm
-      simp only [rowA, Prod.mk.injEq] at e1 e2
-      have := inj_of h5 hab' hβ hγ e1.1 e2.1
-      exact hβι k' (this ▸ hk')
-    -- A C
-    · simp [rowA, rowC] at hxa
-    -- B A
-    · exfalso
-      obtain ⟨s1, hs1, e1⟩ := rowB_eq_inl.mp hxa
-      obtain ⟨s2, hs2, e2⟩ := rowB_eq_inl.mp hxb
-      simp only [rowA, Prod.mk.injEq] at e1 e2
-      have := inj_of h5 hab' hβ hγ e1.1.symm e2.1.symm
-      exact hγι k (this ▸ hk)
-    -- B B
-    · cases hra : r a with
-      | none =>
-        cases hrb : r b with
-        | none => exact absurd (allnone r hr hra hrb) hrn
-        | some v =>
-          have xa : rowB β k r a = Sum.inr k := by simp [rowB, hra]
-          have xb : rowB β k r b = Sum.inl (β b.castSucc, v) := by simp [rowB, hrb]
-          rw [xa] at hxa; rw [xb] at hxb
-          obtain ⟨hsa, rfl⟩ := rowB_eq_inr.mp hxa.symm
-          obtain ⟨w, hsb, e⟩ := rowB_eq_inl.mp hxb.symm
-          simp only [Prod.mk.injEq] at e
-          have hβγ : β = γ := inj_of h5 hb4 hβ hγ e.1 (hk.symm.trans hk')
-          subst hβγ
-          rw [inj_of h4 hab hr hs (hra.trans hsa.symm) (hrb.trans (by rw [hsb, e.2]))]
-      | some v =>
-        have xa : rowB β k r a = Sum.inl (β a.castSucc, v) := by simp [rowB, hra]
-        rw [xa] at hxa
-        obtain ⟨w, hsa, e⟩ := rowB_eq_inl.mp hxa.symm
-        simp only [Prod.mk.injEq] at e
-        cases hrb : r b with
-        | none =>
-          have xb : rowB β k r b = Sum.inr k := by simp [rowB, hrb]
-          rw [xb] at hxb
-          obtain ⟨hsb, rfl⟩ := rowB_eq_inr.mp hxb.symm
-          have hβγ : β = γ := inj_of h5 ha4 hβ hγ e.1 (hk.symm.trans hk')
-          subst hβγ
-          rw [inj_of h4 hab hr hs (hra.trans (by rw [hsa, e.2])) (hrb.trans hsb.symm)]
-        | some v' =>
-          have xb : rowB β k r b = Sum.inl (β b.castSucc, v') := by simp [rowB, hrb]
-          rw [xb] at hxb
-          obtain ⟨w', hsb, e'⟩ := rowB_eq_inl.mp hxb.symm
-          simp only [Prod.mk.injEq] at e'
-          have hβγ : β = γ := inj_of h5 hab' hβ hγ e.1 e'.1
-          subst hβγ
-          have hkk : k = k' := hι (hk.trans hk'.symm)
-          subst hkk
-          rw [inj_of h4 hab hr hs (hra.trans (by rw [hsa, e.2])) (hrb.trans (by rw [hsb, e'.2]))]
-    -- B C
-    · exfalso
-      obtain ⟨h1, -⟩ := rowB_eq_inr.mp hxa
-      obtain ⟨h2, -⟩ := rowB_eq_inr.mp hxb
-      exact hrn (allnone r hr h1 h2)
-    -- C A
-    · simp [rowA, rowC] at hxa
-    -- C B
-    · exfalso
-      obtain ⟨h1, -⟩ := rowB_eq_inr.mp hxa.symm
-      obtain ⟨h2, -⟩ := rowB_eq_inr.mp hxb.symm
-      exact hsn (allnone s hs h1 h2)
-    -- C C
-    · simp only [rowC, Sum.inr.injEq] at hxa hxb
-      rw [inj_of hU hab hr hs hxa hxb]
-  · -- surjectivity
-    rintro ⟨P, Q⟩ -
-    rcases P with ⟨p, α⟩ | k <;> rcases Q with ⟨q, α'⟩ | k'
-    · obtain ⟨β, hβ, e1, e2⟩ := ex_of h5 hab' p q
-      by_cases hι' : ∃ k, ι k = β (Fin.last d)
-      · obtain ⟨k, hk⟩ := hι'
-        obtain ⟨r, hr, r1, r2⟩ := ex_of h4 hab (some α) (some α')
-        refine ⟨rowB β k r, Or.inl (Or.inr ⟨β, hβ, k, hk, r, hr, fun h => by simp [h] at r1, rfl⟩), ?_⟩
-        simp [rowB, r1, r2, e1, e2]
-      · push_neg at hι'
-        obtain ⟨r, hr, r1, r2⟩ := ex_of h3 hab α α'
-        exact ⟨rowA β r, Or.inl (Or.inl ⟨β, hβ, hι', r, hr, rfl⟩), by simp [rowA, r1, r2, e1, e2]⟩
-    · obtain ⟨β, hβ, e1, e2⟩ := ex_of h5 ha4 p (ι k')
-      obtain ⟨r, hr, r1, r2⟩ := ex_of h4 hab (some α) none
-      refine ⟨rowB β k' r, Or.inl (Or.inr ⟨β, hβ, k', e2.symm, r, hr, fun h => by simp [h] at r1, rfl⟩), ?_⟩
-      simp [rowB, r1, r2, e1]
-    · obtain ⟨β, hβ, e1, e2⟩ := ex_of h5 hb4 q (ι k)
-      obtain ⟨r, hr, r1, r2⟩ := ex_of h4 hab none (some α')
-      refine ⟨rowB β k r, Or.inl (Or.inr ⟨β, hβ, k, e2.symm, r, hr, fun h => by simp [h] at r2, rfl⟩), ?_⟩
-      simp [rowB, r1, r2, e1]
-    · obtain ⟨r, hr, r1, r2⟩ := ex_of hU hab k k'
-      exact ⟨rowC r, Or.inr ⟨r, hr, rfl⟩, by simp [rowC, r1, r2]⟩
+  let κ (β : Fin (d+1) → T) := invFun ι (β (.last d))
+  let R (β : Fin (d+1) → T) : Set (Fin d → Option M) :=
+    if ι (κ β) = β (.last d) then S4 \ {fun _ => none} else (fun q g => some (q g)) '' S3
+  refine ⟨{x | ∃ β ∈ S5, ∃ r ∈ R β, x = row β (κ β) r} ∪ (fun q g => .inr (q g)) '' SU,
+    fun a b hab => ⟨Set.mapsTo_univ _ _, ?_, ?_⟩⟩
+  · have h1 : ∀ β, ∀ r ∈ R β, ∀ g, r g = none → ι (κ β) = β (.last d) := fun β r hr g hg => by
+      refine by_contra fun h => ?_
+      simp [R, h] at hr
+      obtain ⟨q,-,rfl⟩ := hr
+      cases hg
+    have nn : ∀ β, ∀ r ∈ R β, r a = none → r b = none → False := fun β r hr pa pb => by
+      simp [R, h1 β r hr a pa] at hr
+      exact hr.2 (inj_of h4 hab hr.1 hnone pa pb)
+    have inj : ∀ β, ∀ r ∈ R β, ∀ s ∈ R β, r a = s a → r b = s b → r = s := fun β r hr s hs ea eb => by
+      by_cases h : ι (κ β) = β (.last d) <;> simp [R, h] at hr hs
+      · exact inj_of h4 hab hr.1 hs.1 ea eb
+      · obtain ⟨q,hq,rfl⟩ := hr
+        obtain ⟨q',hq',rfl⟩ := hs
+        rw [inj_of h3 hab hq hq' (Option.some.inj ea) (Option.some.inj eb)]
+    rintro _ (⟨β,hβ,r,hr,rfl⟩|⟨r,hr,rfl⟩) _ (⟨γ,hγ,s,hs,rfl⟩|⟨s,hs,rfl⟩) e <;>
+      obtain ⟨x,y⟩ := Prod.mk.inj e
+    · have E g (h : row β (κ β) r g = row γ (κ γ) s g) : r g = s g ∧
+          (r g = none → β (.last d) = γ (.last d)) ∧ (r g ≠ none → β g.castSucc = γ g.castSucc) := by
+        unfold row at h
+        cases hr' : r g <;> cases hs' : s g <;> simp [hr', hs'] at h ⊢
+        · rw [← h1 β r hr g hr', ← h1 γ s hs g hs', h]
+        · exact h.symm
+      obtain ⟨ea,la,ta⟩ := E a x
+      obtain ⟨eb,lb,tb⟩ := E b y
+      obtain rfl : β = γ := by
+        by_cases pa : r a = none <;> by_cases pb : r b = none
+        · exact (nn β r hr pa pb).elim
+        · exact inj_of h5 (Fin.castSucc_ne_last b) hβ hγ (tb pb) (la pa)
+        · exact inj_of h5 (Fin.castSucc_ne_last a) hβ hγ (ta pa) (lb pb)
+        · exact inj_of h5 (by simpa using hab) hβ hγ (ta pa) (tb pb)
+      rw [inj β r hr s hs ea eb]
+    · exact (nn β r hr (row_inr x) (row_inr y)).elim
+    · exact (nn γ s hs (row_inr x.symm) (row_inr y.symm)).elim
+    · rw [inj_of hU hab hr hs (Sum.inr.inj x) (Sum.inr.inj y)]
+  · have mix : ∀ a b : Fin d, a ≠ b → ∀ p α k, ∃ β ∈ S5, ∃ r ∈ R β,
+        row β (κ β) r a = .inl (p, α) ∧ row β (κ β) r b = .inr k := fun a b hab p α k => by
+      obtain ⟨β,hβ,e1,e2⟩ := ex_of h5 (Fin.castSucc_ne_last a) p (ι k)
+      obtain ⟨r,hr,r1,r2⟩ := ex_of h4 hab (some α) none
+      have : κ β = k := by simp [κ, e2, leftInverse_invFun hι k]
+      refine ⟨β,hβ,r,?_,by simp [row, r1, e1],by simp [row, r2, this]⟩
+      simp [R, this, e2]
+      exact ⟨hr, fun h => by simp [h] at r1⟩
+    rintro ⟨P|k, Q|k'⟩ -
+    · obtain ⟨β,hβ,e1,e2⟩ := ex_of h5 (show a.castSucc ≠ b.castSucc by simpa using hab) P.1 Q.1
+      obtain ⟨r,hr,r1,r2⟩ : ∃ r ∈ R β, r a = some P.2 ∧ r b = some Q.2 := by
+        by_cases h : ι (κ β) = β (.last d)
+        · obtain ⟨r,hr,r1,r2⟩ := ex_of h4 hab (some P.2) (some Q.2)
+          exact ⟨r, by simp [R, h]; exact ⟨hr, fun h => by simp [h] at r1⟩, r1, r2⟩
+        · obtain ⟨r,hr,r1,r2⟩ := ex_of h3 hab P.2 Q.2
+          exact ⟨fun g => some (r g), by simp only [R, if_neg h]; exact ⟨r, hr, rfl⟩, by simp [r1], by simp [r2]⟩
+      exact ⟨_, .inl ⟨β,hβ,r,hr,rfl⟩, by simp [row, r1, r2, e1, e2]⟩
+    · obtain ⟨β,hβ,r,hr,h⟩ := mix a b hab P.1 P.2 k'
+      exact ⟨_, .inl ⟨β,hβ,r,hr,rfl⟩, Prod.ext h.1 h.2⟩
+    · obtain ⟨β,hβ,r,hr,h⟩ := mix b a hab.symm Q.1 Q.2 k
+      exact ⟨_, .inl ⟨β,hβ,r,hr,rfl⟩, Prod.ext h.2 h.1⟩
+    · obtain ⟨r,hr,r1,r2⟩ := ex_of hU hab k k'
+      exact ⟨_, .inr ⟨r,hr,rfl⟩, by simp [r1, r2]⟩
 
-
-lemma oa_of_range {ι α : Type*} [Fintype ι] [Fintype α] {k : ℕ} (f : ι → Fin k → α)
-    (hcard : Fintype.card ι = Fintype.card α * Fintype.card α)
-    (h : ∀ a b : Fin k, a ≠ b → Function.Injective fun i => (f i a, f i b)) :
-    IsOA k (Set.range f) := by
-  intro a b hab
-  refine ⟨fun _ _ => Set.mem_univ _, ?_, ?_⟩
-  · rintro _ ⟨i, rfl⟩ _ ⟨j, rfl⟩ hij
-    rw [h a b hab hij]
-  · intro xy _
-    have hb : Function.Bijective fun i => (f i a, f i b) :=
-      (Fintype.bijective_iff_injective_and_card _).mpr ⟨h a b hab, by rw [hcard, Fintype.card_prod]⟩
-    obtain ⟨i, hi⟩ := hb.2 xy
-    exact ⟨f i, ⟨i, rfl⟩, hi⟩
-
-
-end W724
-
-namespace W724
-open Finset Erdos724
-
-private def sizes (n : ℕ) : Set ℕ := {k | ∃ S : Finset (LatinSquare n), S.card=k ∧ (S:Set (LatinSquare n)).Pairwise IsOrthogonal}
-lemma sizes_bdd (n : ℕ) : BddAbove (sizes n) := by
-  refine ⟨Fintype.card (LatinSquare n),?_⟩
-  rintro _ ⟨S,rfl,_⟩; exact card_le_univ S
-
-lemma getFamily {s n : ℕ} (h : s ≤ maxMOLS n) : ∃ L : Fin s → LatinSquare n,
-    ∀ i j, i≠j → IsOrthogonal (L i) (L j) := by
+lemma input {s n : ℕ} (h : s ≤ maxMOLS n) : ∃ f : Fin n × Fin n → Fin (s+2) → Fin n,
+    ∀ {β : Type} (e : Fin (s+2) → Fin n ≃ β), IsOA (s+2) (Set.range fun p i => e i (f p i)) := by
   classical
-  have h0 : 0∈sizes n := ⟨∅,rfl,by simp⟩
-  obtain ⟨S,hS,hp⟩ := Nat.sSup_mem ⟨0,h0⟩ (sizes_bdd n)
-  have hle : s≤S.card := by rw [hS]; exact h
-  let E : Fin s ↪ S := (Fin.castLEEmb hle).trans (Fintype.equivFinOfCardEq (α:=S) (by simp : Fintype.card S = S.card)).symm.toEmbedding
-  exact ⟨fun i => E i,fun i j hij => hp (E i).2 (E j).2 (fun eq => hij (E.injective (Subtype.ext eq)))⟩
+  obtain ⟨S,hS,hp⟩ : maxMOLS n ∈ _ := Nat.sSup_mem ⟨0,∅,rfl,by simp⟩ ⟨_, fun _ ⟨S,h,_⟩ => h ▸ S.card_le_univ⟩
+  obtain ⟨E⟩ := Embedding.nonempty_of_card_le (α := Fin s) (β := S) (by simp [hS, h])
+  let f (p : Fin n × Fin n) : Fin (s+2) → Fin n := Fin.cons p.1 (Fin.cons p.2 fun v => (E v).1.mat p.1 p.2)
+  refine ⟨f, fun e c d hcd => ?_⟩
+  have inj : Injective fun p => (f p c, f p d) := by
+    suffices ∀ c d : Fin (s+2), c < d → Injective fun p => (f p c, f p d) by
+      obtain h | h := hcd.lt_or_gt
+      exacts [this c d h, Prod.swap_injective.comp (this d c h)]
+    intro c d
+    refine Fin.cases ?_ (Fin.cases ?_ fun u => ?_) c <;> refine Fin.cases ?_ (Fin.cases ?_ fun v => ?_) d <;> intro h <;> simp at h
+    · exact fun _ _ q => q
+    · rintro ⟨i,j⟩ ⟨_,_⟩ q
+      simp [f] at q
+      obtain ⟨rfl, q⟩ := q
+      rw [(E v).1.row_injective i q]
+    · rintro ⟨i,j⟩ ⟨_,_⟩ q
+      simp [f] at q
+      obtain ⟨rfl, q⟩ := q
+      rw [(E v).1.col_injective j q]
+    · exact hp (E u).2 (E v).2 (Subtype.coe_injective.ne (E.injective.ne h.ne))
+  have hg : Injective fun p => (e c (f p c), e d (f p d)) := ((e c).prodCongr (e d)).injective.comp inj
+  refine ⟨Set.mapsTo_univ _ _, Injective.injOn_range hg, fun y _ => ?_⟩
+  obtain ⟨p,q⟩ := hg.surjective_of_finite ((e c).prodCongr (e d)) y
+  exact ⟨_, ⟨p,rfl⟩, q⟩
 
-def fullRow {s n : ℕ} (L : Fin s → LatinSquare n) (p : Fin n × Fin n) : Fin (s+2) → Fin n :=
-  Fin.cases p.1 (Fin.cases p.2 (fun v => (L v).mat p.1 p.2))
-
-lemma input {s n : ℕ} (h : s ≤ maxMOLS n) : ∃ S, @IsOA (Fin n) (s+2) S := by
-  classical
-  obtain ⟨L,hL⟩ := getFamily h
-  refine ⟨Set.range (fullRow L),oa_of_range _ (by simp) ?_⟩
-  intro c d hcd
-  rintro ⟨i,j⟩ ⟨i',j'⟩ eq
-  obtain ⟨hx,hy⟩ := Prod.mk.inj eq
-  rcases Fin.eq_zero_or_eq_succ c with rfl|⟨c,rfl⟩
-  · rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-    · exact (hcd rfl).elim
-    rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-    · exact Prod.ext hx hy
-    change i=i' at hx
-    subst i'
-    exact Prod.ext rfl ((L d).row_injective i hy)
-  rcases Fin.eq_zero_or_eq_succ c with rfl|⟨c,rfl⟩
-  · rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-    · exact Prod.ext hy hx
-    rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-    · exact (hcd rfl).elim
-    change j=j' at hx
-    subst j'
-    exact Prod.ext ((L d).col_injective j hy) rfl
-  rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-  · change i=i' at hy
-    subst i'
-    exact Prod.ext rfl ((L c).row_injective i hx)
-  rcases Fin.eq_zero_or_eq_succ d with rfl|⟨d,rfl⟩
-  · change j=j' at hy
-    subst j'
-    exact Prod.ext ((L c).col_injective j hx) rfl
-  exact hL c d (fun E => hcd (E ▸ rfl)) (Prod.ext hx hy)
-
-lemma relabel {α β : Type*} {d : ℕ} {S : Set (Fin d → α)} (hS : IsOA d S) (e : Fin d → α ≃ β) :
-    IsOA d ((fun (r : Fin d → α) i => e i (r i)) '' S) := by
-  intro a b hab
-  refine ⟨fun _ _ => Set.mem_univ _,?_,?_⟩
-  · rintro _ ⟨r,hr,rfl⟩ _ ⟨s,hs,rfl⟩ eq
-    have := inj_of hS hab hr hs ((e a).injective (Prod.mk.inj eq).1) ((e b).injective (Prod.mk.inj eq).2)
-    rw [this]
-  · rintro ⟨x,y⟩ -
-    obtain ⟨r,hr,hx,hy⟩ := ex_of hS hab ((e a).symm x) ((e b).symm y)
-    exact ⟨_,⟨r,hr,rfl⟩,by simp [hx,hy]⟩
-
-lemma withNone {s m : ℕ} (h : s ≤ maxMOLS (m+1)) : ∃ S, @IsOA (Option (Fin m)) (s+2) S ∧ (fun _ => none) ∈ S := by
-  classical
-  obtain ⟨A,hA⟩ := input h
-  obtain ⟨r,hr,_,_⟩ := ex_of hA (show (0:Fin (s+2))≠1 by exact Fin.zero_ne_one) 0 0
-  let e : Fin (m+1) ≃ Option (Fin m) := (Fintype.equivFinOfCardEq (by simp)).symm
-  let E (i : Fin (s+2)) := e.trans (Equiv.swap (e (r i)) none)
-  refine ⟨_,relabel hA E, r,hr,?_⟩
-  funext i
-  simp [E]
-end W724
-
-
-namespace W724
-open Finset Erdos724
-
--- The two axes and the remaining columns of an array give the required family.
 theorem output {s n : ℕ} (hn : 2≤n) {α : Type*} (e : α ≃ Fin n)
     {S : Set (Fin (s+2) → α)} (h : IsOA (s+2) S) : s ≤ maxMOLS n := by
   classical
-  let a : Fin (s+2) := 0
-  let b : Fin (s+2) := (0:Fin (s+1)).succ
   let c (i : Fin s) := i.succ.succ
-  have hab : a ≠ b := Ne.symm (Fin.succ_ne_zero _)
-  have hac (i : Fin s) : a ≠ c i := Ne.symm (Fin.succ_ne_zero _)
-  have hbc (i : Fin s) : b ≠ c i := fun eq => Fin.succ_ne_zero i (Fin.succ_injective _ eq).symm
-  let row (p : Fin n × Fin n) := (ex_of h hab (e.symm p.1) (e.symm p.2)).choose
-  have hr (p : Fin n × Fin n) : row p∈S ∧ row p a=e.symm p.1 ∧ row p b=e.symm p.2 :=
-    (ex_of h hab _ _).choose_spec
-  have key {u v : Fin (s+2)} (huv : u≠v) {p q : Fin n × Fin n}
-      (hu : row p u=row q u) (hv : row p v=row q v) : p=q := by
-    have eq := inj_of h huv (hr p).1 (hr q).1 hu hv
-    exact Prod.ext (e.symm.injective ((hr p).2.1.symm.trans ((congrFun eq a).trans (hr q).2.1)))
-      (e.symm.injective ((hr p).2.2.symm.trans ((congrFun eq b).trans (hr q).2.2)))
+  have hc (i) : (0 : Fin (s+2)) ≠ c i ∧ (1 : Fin (s+2)) ≠ c i := by simp [c, Fin.ext_iff]
+  choose g hS h0 h1 using fun p : Fin n × Fin n => ex_of h (a := 0) (b := 1) (by simp) (e.symm p.1) (e.symm p.2)
+  have key {u v : Fin (s+2)} (huv : u≠v) {p q} (hu : g p u = g q u) (hv : g p v = g q v) : p = q := by
+    have eq := inj_of h huv (hS p) (hS q) hu hv
+    exact Prod.ext (e.symm.injective (by rw [← h0, ← h0, eq])) (e.symm.injective (by rw [← h1, ← h1, eq]))
   let L (i : Fin s) : LatinSquare n := {
-    mat := fun x y => e (row (x,y) (c i))
-    row_injective := fun x y z eq => congrArg Prod.snd (key (hac i)
-      ((hr (x,y)).2.1.trans (hr (x,z)).2.1.symm) (e.injective eq))
-    col_injective := fun y x z eq => congrArg Prod.fst (key (hbc i)
-      ((hr (x,y)).2.2.trans (hr (z,y)).2.2.symm) (e.injective eq)) }
-  have horth {i j : Fin s} (hij : i≠j) : IsOrthogonal (L i) (L j) := by
-    intro p q eq
-    exact key (show c i ≠ c j from fun E => hij (Fin.succ_injective _ (Fin.succ_injective _ E)))
-      (e.injective (Prod.mk.inj eq).1) (e.injective (Prod.mk.inj eq).2)
-  have hinj : Function.Injective L := by
-    intro i j E
+    mat := fun x y => e (g (x,y) (c i))
+    row_injective := fun x y z q => congrArg Prod.snd (key (hc i).1 ((h0 (x,y)).trans (h0 (x,z)).symm) (e.injective q))
+    col_injective := fun y x z q => congrArg Prod.fst (key (hc i).2 ((h1 (x,y)).trans (h1 (z,y)).symm) (e.injective q)) }
+  have horth : Pairwise fun i j => IsOrthogonal (L i) (L j) := fun i j hij p q w =>
+    key (fun E => hij (by simpa [c] using E)) (e.injective (Prod.mk.inj w).1) (e.injective (Prod.mk.inj w).2)
+  have hinj : Injective L := fun i j E => by
     by_contra hij
-    have hh := horth hij; rw [E] at hh
-    let z : Fin n := ⟨0,by omega⟩
-    let o : Fin n := ⟨1,by omega⟩
-    obtain ⟨k,hk⟩ := (Finite.injective_iff_surjective.mp ((L j).row_injective o)) ((L j).mat z z)
-    have eq : (o,k)=(z,z) := hh (Prod.ext hk hk)
-    have := congrArg (fun p : Fin n × Fin n => p.1.val) eq
-    contradiction
-  apply le_csSup (sizes_bdd n)
-  refine ⟨univ.image L,by rw [card_image_of_injective _ hinj]; simp,?_⟩
-  rintro _ h1 _ h2 hne
-  obtain ⟨i,_,rfl⟩ := mem_image.mp h1
-  obtain ⟨j,_,rfl⟩ := mem_image.mp h2
-  exact horth (fun eq => hne (congrArg L eq))
+    have hh := horth hij; simp only [E] at hh
+    have := Fintype.card_le_of_injective (fun p : Fin n × Fin n => (L j).mat p.1 p.2) fun p q w => hh (Prod.ext w w)
+    simp at this; nlinarith
+  refine le_csSup ⟨_, fun _ ⟨S,h,_⟩ => h ▸ S.card_le_univ⟩ ⟨univ.map ⟨L,hinj⟩,by simp,?_⟩
+  simpa using horth.range_pairwise
 
-theorem wilson (m t u s : ℕ) (hm : 1 ≤ m) (hu : 1≤u) (hut : u≤t)
-    (h1 : s ≤ maxMOLS m) (h2 : s ≤ maxMOLS (m+1)) (h3 : s+1 ≤ maxMOLS t)
-    (h4 : s ≤ maxMOLS u) : s ≤ maxMOLS (m*t+u) := by
-  classical
+theorem wilson : OMA.R_Erdos724_erdos_724_variants_beth_R1.H3 := by
+  intro m t u s hm hu hut h1 h2 h3 h4
+  have : Nonempty (Fin u) := ⟨⟨0, hu⟩⟩
   obtain ⟨A,hA⟩ := input h3
   obtain ⟨B,hB⟩ := input h1
-  obtain ⟨C,hC,h0⟩ := withNone h2
+  obtain ⟨C,hC⟩ := input h2
   obtain ⟨D,hD⟩ := input h4
-  have hOA := wilson_OA hA hB hC h0 hD (Fin.castLEEmb hut).injective
-  let e : ((Fin t × Fin m) ⊕ Fin u) ≃ Fin (m*t+u) := Fintype.equivFinOfCardEq (by simp [Nat.mul_comm])
-  exact output (by nlinarith) e hOA
+  obtain ⟨S,hS⟩ := glue (hA fun _ => .refl _) (hB fun _ => .refl _) (hC fun i => finSuccEquiv' (C 0 i))
+    ⟨0, funext fun _ => finSuccEquiv'_at _⟩ (hD fun _ => .refl _) (Fin.castLEEmb hut).injective
+  exact output (by nlinarith) (Fintype.equivFinOfCardEq (by simp [Nat.mul_comm])) hS
 end W724
 
 
