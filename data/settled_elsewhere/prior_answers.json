@@ -1144,6 +1144,75 @@
    ],
    "date": "2027-01-02",
    "from": "2027-01-04T00:00:00Z"
+  },
+  "arxiv-2610.27967": {
+   "reason": "Theorem 1.1 of the source itself gives the exact range of exponents, endpoints included, for every d >= 4 and 2 <= k <= d-2. This is the Lean statement. Preprint, not refereed yet.",
+   "source": "https://arxiv.org/abs/2610.27967",
+   "evidence": [
+    "https://arxiv.org/abs/2610.27967"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2406.13309": {
+   "reason": "Theorem 1.1 of arXiv:2605.21905 (version 2): for every genus g >= 3 four explicit elements generate the Goeritz group of the 3-sphere, so it is finitely generated; genus at most 2 was known. Preprint, not refereed yet.",
+   "source": "https://arxiv.org/abs/2605.21905",
+   "evidence": [
+    "https://arxiv.org/abs/2605.21905",
+    "https://arxiv.org/abs/2406.13309"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2103.16001": {
+   "reason": "The Lean statement is the Poincare conjecture for smooth 3-manifolds, proved by Perelman (2002-2003), with a detailed proof by Morgan and Tian. The wish on the page for a proof by 4-dimensional topology is not part of the Lean statement.",
+   "source": "https://arxiv.org/abs/math/0607607",
+   "evidence": [
+    "https://arxiv.org/abs/math/0607607",
+    "https://arxiv.org/abs/math/0307245",
+    "https://arxiv.org/abs/math/0303109"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2602.18215": {
+   "reason": "The conjecture of the page (for all sufficiently large prescribed areas every minimizer of the periodic nonlocal perimeter in the plane is a straight band) is proved by Seo, Theorem 1.1: for every s in (0,1) and every a at least 14, every measurable periodic E with area 2a per period satisfies P_s(E) at least P_s(S_a), with equality only for a vertical translate of the strip. Period and area scale, so the threshold transfers to any period. Preprint, not refereed yet.",
+   "source": "https://arxiv.org/abs/2609.32588",
+   "evidence": [
+    "https://arxiv.org/abs/2609.32588",
+    "https://arxiv.org/abs/2602.18215"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2307.08361": {
+   "reason": "The question of the page (does every hereditary degree-bounded class of graphs have a polynomial degree-bounding function) is answered yes by Girao and Hunter, stated as Theorem 1.1 of the survey on degree-boundedness: any hereditary, degree-bounded class has a degree-bounding function that is a polynomial.",
+   "source": "https://arxiv.org/abs/2403.05737",
+   "evidence": [
+    "https://arxiv.org/abs/2403.05737"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2404.05899": {
+   "reason": "The open problem of the page (the proof-theoretic strength of Cantini supervaluation-style Frege structure with universes, open in Kahle 2001) is settled by the cited source itself: it equips VF with universes and proves that the resulting theory VFU is proof-theoretically equivalent to T0 (abstract and introduction; Sections 7.2 to 7.4). Preprint, not refereed yet.",
+   "source": "https://arxiv.org/abs/2404.05899",
+   "evidence": [
+    "https://arxiv.org/abs/2404.05899"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
+  },
+  "arxiv-2102.02195": {
+   "reason": "The question of the page (can a generic entire function have a dynamically bounded wandering domain) is answered no. In the source, dynamically bounded means that the forward orbit of every point of the domain is bounded (it is the one of the three types of wandering domain that is neither escaping nor oscillating). Prochorov, Rempe and Waterman prove that transcendental entire functions have no bounded-orbit wandering domains; Drach, Pardo-Simon and Ucakar prove the same independently (Theorem A, and Theorem B for meromorphic functions). A generic entire function is transcendental, so no such domain exists. Two preprints, not refereed yet.",
+   "source": "https://arxiv.org/abs/2609.28279",
+   "evidence": [
+    "https://arxiv.org/abs/2609.28279",
+    "https://arxiv.org/abs/2609.30103",
+    "https://arxiv.org/abs/2102.02195"
+   ],
+   "date": "2027-01-02",
+   "from": "2027-01-03T18:00:00Z"
   }
  }
 }
