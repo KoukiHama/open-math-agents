@@ -3,417 +3,217 @@ import Mathlib
 
 namespace OMA.P_mo_196390
 
-open OMA.S_mo_196390 Complex Matrix
+open OMA.S_mo_196390 Complex Matrix ZMod
 
-noncomputable def cz : Matrix (Fin 2) (Fin 2) ℤ →+* Matrix (Fin 2) (Fin 2) ℂ :=
-  (Int.castRingHom ℂ).mapMatrix
-
-lemma act_eq (γ : Sp4Z) (Z : Matrix (Fin 2) (Fin 2) ℂ) :
-    act γ Z = (cz γ.A * Z + cz γ.B) * (cz γ.C * Z + cz γ.D)⁻¹ := rfl
-
-lemma jfac_eq (γ : Sp4Z) (Z : Matrix (Fin 2) (Fin 2) ℂ) :
-    jfac γ Z = (cz γ.C * Z + cz γ.D).det := rfl
-
-lemma cz_smul (n : ℤ) (M : Matrix (Fin 2) (Fin 2) ℤ) : cz (n • M) = (n : ℂ) • cz M := by
-  rw [map_zsmul, Int.cast_smul_eq_zsmul]
-
-lemma cz_transpose (M : Matrix (Fin 2) (Fin 2) ℤ) : cz Mᵀ = (cz M)ᵀ := by
-  ext i j; simp [cz]
-
-lemma cz_conjTranspose (M : Matrix (Fin 2) (Fin 2) ℤ) : (cz M)ᴴ = (cz M)ᵀ := by
-  ext i j; simp [cz, conjTranspose_apply]
-
-lemma cz_inj {M N : Matrix (Fin 2) (Fin 2) ℤ} (h : cz M = cz N) : M = N := by
-  ext i j
-  have := congrFun (congrFun h i) j
-  simpa [cz] using this
-
-lemma rels (γ : Sp4Z) : γ.Aᵀ * γ.C = γ.Cᵀ * γ.A ∧ γ.Bᵀ * γ.D = γ.Dᵀ * γ.B ∧
-    γ.Aᵀ * γ.D - γ.Cᵀ * γ.B = 1 := by
-  have h := γ.sympl
-  simp only [Jmat, fromBlocks_transpose, fromBlocks_multiply, Matrix.mul_zero, Matrix.mul_one,
-    Matrix.mul_neg, zero_add, add_zero, Matrix.neg_mul] at h
-  obtain ⟨h1, h2, h3, h4⟩ := Matrix.fromBlocks_inj.mp h
-  refine ⟨?_, ?_, ?_⟩
-  · exact (neg_add_eq_zero.mp h1).symm
-  · exact (neg_add_eq_zero.mp h4).symm
-  · rw [← h2]; abel
-
-lemma sympl_of (A B C D : Matrix (Fin 2) (Fin 2) ℤ) (h1 : Aᵀ * C = Cᵀ * A)
-    (h2 : Bᵀ * D = Dᵀ * B) (h3 : Aᵀ * D - Cᵀ * B = 1) :
-    (fromBlocks A B C D)ᵀ * Jmat * fromBlocks A B C D = Jmat := by
-  have h4 : Dᵀ * A - Bᵀ * C = 1 := by
-    have := congrArg Matrix.transpose h3
-    simpa [Matrix.transpose_sub, Matrix.transpose_mul] using this
-  simp only [Jmat, fromBlocks_transpose, fromBlocks_multiply, Matrix.mul_zero, Matrix.mul_one,
-    Matrix.mul_neg, zero_add, add_zero, Matrix.neg_mul]
-  rw [Matrix.fromBlocks_inj]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [h1]; abel
-  · rw [← h3]; abel
-  · rw [← h4]; abel
-  · rw [h2]; abel
-
-lemma relsC (γ : Sp4Z) :
-    (cz γ.A)ᵀ * cz γ.C = (cz γ.C)ᵀ * cz γ.A ∧ (cz γ.B)ᵀ * cz γ.D = (cz γ.D)ᵀ * cz γ.B ∧
-    (cz γ.A)ᵀ * cz γ.D - (cz γ.C)ᵀ * cz γ.B = 1 ∧
-    (cz γ.D)ᵀ * cz γ.A - (cz γ.B)ᵀ * cz γ.C = 1 := by
-  obtain ⟨h1, h2, h3⟩ := rels γ
-  have h4 : γ.Dᵀ * γ.A - γ.Bᵀ * γ.C = 1 := by
-    have := congrArg Matrix.transpose h3
-    simpa [Matrix.transpose_sub, Matrix.transpose_mul] using this
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simpa [map_mul cz, cz_transpose] using congrArg cz h1
-  · simpa [map_mul cz, cz_transpose] using congrArg cz h2
-  · simpa [map_mul cz, cz_transpose, map_sub cz, map_one cz] using congrArg cz h3
-  · simpa [map_mul cz, cz_transpose, map_sub cz, map_one cz] using congrArg cz h4
+lemma mem_iff (M : Matrix (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) ℤ) :
+    M ∈ symplecticGroup (Fin 2) ℤ ↔ Mᵀ * Jmat * M = Jmat := by
+  simp [SymplecticGroup.mem_iff', show Jmat = -J (Fin 2) ℤ by simp [Jmat, J, fromBlocks_neg]]
 
 lemma quad_im (W : Matrix (Fin 2) (Fin 2) ℂ) (hs : W 0 1 = W 1 0) (v : Fin 2 → ℂ) :
-    (star v ⬝ᵥ ((W - Wᴴ) *ᵥ v)).im = 2 * ((W 0 0).im * ((v 0).re ^ 2 + (v 0).im ^ 2) +
+    (star v ⬝ᵥ ((W - Wᴴ) *ᵥ v)).im = 2 * ((W 0 0).im * normSq (v 0) +
       2 * (W 0 1).im * ((v 0).re * (v 1).re + (v 0).im * (v 1).im) +
-      (W 1 1).im * ((v 1).re ^ 2 + (v 1).im ^ 2)) := by
-  simp only [dotProduct, mulVec, Fin.sum_univ_two, Matrix.sub_apply, conjTranspose_apply,
-    Pi.star_apply]
-  rw [hs]
-  simp only [Complex.add_im, Complex.mul_im, Complex.sub_im, Complex.sub_re, Complex.star_def,
-    Complex.conj_re, Complex.conj_im, Complex.add_re, Complex.mul_re]
+      (W 1 1).im * normSq (v 1)) := by
+  simp [dotProduct, mulVec, Fin.sum_univ_two, normSq_apply, ← hs]
   ring
-
-lemma posq (y0 y1 y2 a b c d : ℝ) (h0 : 0 < y0) (hd : 0 < y0 * y2 - y1 ^ 2)
-    (hne : a ≠ 0 ∨ b ≠ 0 ∨ c ≠ 0 ∨ d ≠ 0) :
-    0 < 2 * (y0 * (a ^ 2 + b ^ 2) + 2 * y1 * (a * c + b * d) + y2 * (c ^ 2 + d ^ 2)) := by
-  have pos (x y : ℝ) (h : x ≠ 0 ∨ y ≠ 0) : 0 < x^2 + y^2 := by
-    rcases h with h | h <;> positivity
-  apply mul_pos (by norm_num)
-  by_cases hcd : c = 0 ∧ d = 0
-  · obtain ⟨rfl,rfl⟩ := hcd
-    simpa using mul_pos h0 (pos a b (by simpa using hne))
-  · apply pos_of_mul_pos_right _ h0.le
-    nlinarith only [sq_nonneg (y0*a + y1*c), sq_nonneg (y0*b + y1*d),
-      mul_pos hd (pos c d (not_and_or.mp hcd))]
 
 lemma quad_pos {Z : Matrix (Fin 2) (Fin 2) ℂ} (hZ : Z ∈ SiegelH2) {v : Fin 2 → ℂ} (hv : v ≠ 0) :
     0 < (star v ⬝ᵥ ((Z - Zᴴ) *ᵥ v)).im := by
   obtain ⟨hs, h0, hd⟩ := hZ
-  rw [quad_im Z hs v]
-  apply posq _ _ _ _ _ _ _ h0 hd
-  by_contra hcon
-  simp only [ne_eq, not_or, not_not] at hcon
-  apply hv
-  funext i
-  fin_cases i
-  · exact Complex.ext (by simpa using hcon.1) (by simpa using hcon.2.1)
-  · exact Complex.ext (by simpa using hcon.2.2.1) (by simpa using hcon.2.2.2)
+  rw [quad_im Z hs]
+  refine mul_pos two_pos (pos_of_mul_pos_right ?_ h0.le)
+  rcases eq_or_ne (v 1) 0 with h | h
+  · have : v 0 ≠ 0 := fun h0 => hv (by ext i; fin_cases i <;> assumption)
+    simp [h]
+    exact mul_pos h0 (mul_pos h0 (normSq_pos.2 this))
+  · have := mul_pos hd (normSq_pos.2 h)
+    simp only [normSq_apply] at this ⊢
+    nlinarith [sq_nonneg ((Z 0 0).im * (v 0).re + (Z 0 1).im * (v 1).re),
+      sq_nonneg ((Z 0 0).im * (v 0).im + (Z 0 1).im * (v 1).im)]
 
 lemma mem_of_quad {W : Matrix (Fin 2) (Fin 2) ℂ} (hs : W 0 1 = W 1 0)
     (hq : ∀ v : Fin 2 → ℂ, v ≠ 0 → 0 < (star v ⬝ᵥ ((W - Wᴴ) *ᵥ v)).im) : W ∈ SiegelH2 := by
-  have h1 := hq ![1, 0] (by intro h; have := congrFun h 0; simp at this)
+  have h0 := hq ![1, 0] (by simp)
+  rw [quad_im W hs] at h0
+  simp at h0
+  have h1 := hq ![-(W 0 1).im, (W 0 0).im] fun h => h0.ne' (by simpa using congrFun h 1)
   rw [quad_im W hs] at h1
-  norm_num at h1
-  have h0 : 0 < (W 0 0).im := by linarith
-  refine ⟨hs, h0, ?_⟩
-  have h2 := hq ![((-(W 0 1).im : ℝ) : ℂ), (((W 0 0).im : ℝ) : ℂ)]
-    (by intro h; have := congrFun h 1; simp at this; linarith)
-  rw [quad_im W hs] at h2
-  norm_num at h2
-  nlinarith
+  simp at h1
+  exact ⟨hs, h0, pos_of_mul_pos_right (by linarith) h0.le⟩
 
 lemma act_mem (γ : Sp4Z) {Z : Matrix (Fin 2) (Fin 2) ℂ} (hZ : Z ∈ SiegelH2) :
-    IsUnit (cz γ.C * Z + cz γ.D).det ∧ act γ Z ∈ SiegelH2 := by
-  obtain ⟨r1, r2, r3, r4⟩ := relsC γ
-  have hAh := cz_conjTranspose γ.A
-  have hBh := cz_conjTranspose γ.B
-  have hCh := cz_conjTranspose γ.C
-  have hDh := cz_conjTranspose γ.D
-  rw [act_eq]
-  set A := cz γ.A
-  set B := cz γ.B
-  set C := cz γ.C
-  set D := cz γ.D
-  have hZt : Zᵀ = Z := by
-    obtain ⟨hs, -, -⟩ := hZ
-    ext i j; fin_cases i <;> fin_cases j <;> simp [hs]
-  have s1 : Cᵀ * A - Aᵀ * C = 0 := by rw [r1, sub_self]
-  have s2 : Dᵀ * B - Bᵀ * D = 0 := by rw [r2, sub_self]
-  have s3 : Cᵀ * B - Aᵀ * D = -1 := by rw [← r3]; abel
-  have I1 : (C * Z + D)ᴴ * (A * Z + B) - (A * Z + B)ᴴ * (C * Z + D) = Z - Zᴴ := by
-    have e : (C * Z + D)ᴴ * (A * Z + B) - (A * Z + B)ᴴ * (C * Z + D) =
-        Zᴴ * (Cᵀ * A - Aᵀ * C) * Z + Zᴴ * (Cᵀ * B - Aᵀ * D) + (Dᵀ * A - Bᵀ * C) * Z +
-          (Dᵀ * B - Bᵀ * D) := by
-      simp only [conjTranspose_add, conjTranspose_mul, hAh, hBh, hCh, hDh]
-      noncomm_ring
-    rw [e, s1, s2, s3, r4]
-    noncomm_ring
-  have I2 : (C * Z + D)ᵀ * (A * Z + B) = (A * Z + B)ᵀ * (C * Z + D) := by
-    have e : (C * Z + D)ᵀ * (A * Z + B) - (A * Z + B)ᵀ * (C * Z + D) =
-        Zᵀ * (Cᵀ * A - Aᵀ * C) * Z + Zᵀ * (Cᵀ * B - Aᵀ * D) + (Dᵀ * A - Bᵀ * C) * Z +
-          (Dᵀ * B - Bᵀ * D) := by
-      simp only [transpose_add, transpose_mul]
-      noncomm_ring
-    rw [← sub_eq_zero, e, s1, s2, s3, r4, hZt]
-    noncomm_ring
-  set M := C * Z + D with hM
-  set Nn := A * Z + B with hN
+    IsUnit (jfac γ Z) ∧ act γ Z ∈ SiegelH2 := by
+  set G := (fromBlocks γ.A γ.B γ.C γ.D).map (Int.castRingHom ℂ) with hG'
+  set M := γ.C.map (Int.cast : ℤ → ℂ) * Z + γ.D.map Int.cast with hM
+  set N := γ.A.map (Int.cast : ℤ → ℂ) * Z + γ.B.map Int.cast with hN
+  show IsUnit M.det ∧ N * M⁻¹ ∈ SiegelH2
+  have hG : Gᵀ * J (Fin 2) ℂ * G = J (Fin 2) ℂ :=
+    SymplecticGroup.mem_iff'.1 (SymplecticGroup.map_mem ((mem_iff _).2 γ.sympl) _)
+  have key (W V : Matrix (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) ℂ) :
+      W * Gᵀ * J (Fin 2) ℂ * (G * V) = W * J (Fin 2) ℂ * V := by
+    simpa only [Matrix.mul_assoc] using congr(W * $hG * V)
+  have hGH : Gᴴ = Gᵀ := by ext; simp [G]
+  have hZt : Zᵀ = Z := by ext i j; fin_cases i <;> fin_cases j <;> simp [hZ.1]
+  set V : Matrix (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) ℂ := fromBlocks Z 0 1 0 with hV
+  have hGV : G * V = fromBlocks N 0 M 0 := by
+    simp [G, V, M, N, fromBlocks_map, fromBlocks_multiply]
+  have I1 : Mᴴ * N - Nᴴ * M = Z - Zᴴ := by
+    have := key Vᴴ V
+    rw [← hGH, ← conjTranspose_mul, hGV] at this
+    simpa [V, J, fromBlocks_conjTranspose, fromBlocks_multiply, ← sub_eq_add_neg] using this
+  have I2 : Mᵀ * N - Nᵀ * M = Z - Zᵀ := by
+    have := key Vᵀ V
+    rw [← transpose_mul, hGV] at this
+    simpa [V, J, fromBlocks_transpose, fromBlocks_multiply, ← sub_eq_add_neg] using this
+  rw [hZt, sub_self, sub_eq_zero] at I2
   have hdet : M.det ≠ 0 := by
-    intro h0
-    obtain ⟨v, hv, hMv⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr h0
-    have := quad_pos hZ hv
-    rw [← I1, sub_mulVec, dotProduct_sub, ← mulVec_mulVec, ← mulVec_mulVec, hMv, mulVec_zero,
-      dotProduct_zero, dotProduct_mulVec, ← star_mulVec, hMv, star_zero, zero_dotProduct] at this
-    simp at this
-  have hu : IsUnit M.det := isUnit_iff_ne_zero.mpr hdet
-  refine ⟨hu, ?_⟩
-  have hMt : IsUnit Mᵀ.det := by rwa [det_transpose]
-  have hQ : M * M⁻¹ = 1 := mul_nonsing_inv _ hu
-  have hP : M⁻¹ᴴ * Mᴴ = 1 := by rw [← conjTranspose_mul, hQ, conjTranspose_one]
-  have hWt : (Nn * M⁻¹)ᵀ = Nn * M⁻¹ := by
-    calc (Nn * M⁻¹)ᵀ = (Mᵀ)⁻¹ * Nnᵀ := by rw [transpose_mul, transpose_nonsing_inv]
-      _ = (Mᵀ)⁻¹ * (Nnᵀ * M * M⁻¹) := by rw [Matrix.mul_assoc Nnᵀ, hQ, Matrix.mul_one]
-      _ = (Mᵀ)⁻¹ * (Mᵀ * Nn * M⁻¹) := by rw [I2]
-      _ = Nn * M⁻¹ := by
-        rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, nonsing_inv_mul _ hMt, Matrix.one_mul]
-  have hs : (Nn * M⁻¹) 0 1 = (Nn * M⁻¹) 1 0 := by
-    have := congrFun (congrFun hWt 1) 0
-    rwa [transpose_apply] at this
-  have hK : Nn * M⁻¹ - (Nn * M⁻¹)ᴴ = M⁻¹ᴴ * (Z - Zᴴ) * M⁻¹ := by
-    rw [← I1, Matrix.mul_sub, Matrix.sub_mul, conjTranspose_mul]
-    congr 1
-    · rw [← Matrix.mul_assoc, hP, Matrix.one_mul]
-    · rw [Matrix.mul_assoc, Matrix.mul_assoc, hQ, Matrix.mul_one]
-  refine mem_of_quad hs (fun v hv => ?_)
-  have hPv : M⁻¹ *ᵥ v ≠ 0 := by
     intro h
-    apply hv
-    have : M *ᵥ (M⁻¹ *ᵥ v) = v := by rw [mulVec_mulVec, hQ, one_mulVec]
-    rw [← this, h, mulVec_zero]
-  rw [hK, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec]
-  exact quad_pos hZ hPv
+    obtain ⟨v, hv, h⟩ := exists_mulVec_eq_zero_iff.2 h
+    apply (quad_pos hZ hv).ne'
+    rw [← I1, sub_mulVec, ← mulVec_mulVec, ← mulVec_mulVec, h, mulVec_zero, sub_zero,
+      dotProduct_mulVec, ← star_mulVec, h, star_zero, zero_dotProduct, zero_im]
+  have hu : IsUnit M := (isUnit_iff_isUnit_det M).2 hdet.isUnit
+  refine ⟨hdet.isUnit, ?_⟩
+  obtain ⟨W, hW, e⟩ : ∃ W, W * M = N ∧ N * M⁻¹ = W :=
+    ⟨_, nonsing_inv_mul_cancel_right _ _ hdet.isUnit, rfl⟩
+  rw [e]
+  rw [← hW, conjTranspose_mul] at I1
+  rw [← hW, transpose_mul] at I2
+  have I3 : Mᴴ * (W - Wᴴ) * M = Z - Zᴴ := by rw [← I1]; noncomm_ring
+  have hs : Wᵀ = W := by
+    have h : Mᵀ * (W - Wᵀ) * M = 0 := by
+      simpa [mul_sub, sub_mul, sub_eq_zero, mul_assoc] using I2
+    rw [hu.mul_left_eq_zero, ((isUnit_transpose M).2 hu).mul_right_eq_zero, sub_eq_zero] at h
+    exact h.symm
+  refine mem_of_quad (congrFun₂ hs 1 0) fun v hv => ?_
+  obtain ⟨u, rfl⟩ := mulVec_surjective_iff_isUnit.2 hu v
+  have := quad_pos hZ (v := u) fun h => hv (by rw [h, mulVec_zero])
+  rwa [← I3, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec] at this
 
 section Fourier
 
-variable {p : ℕ}
+variable {p : ℕ} [NeZero p]
 
-abbrev T3 (p : ℕ) := ZMod p × ZMod p × ZMod p
+noncomputable def xs (s : Fin 3 → ZMod p) : ℂ × ℂ × ℂ :=
+  ((s 0).val / p, (s 1).val / p, (s 2).val / p)
 
-noncomputable def Sint (s : T3 p) : Matrix (Fin 2) (Fin 2) ℤ :=
-  !![(s.1.val : ℤ), (s.2.1.val : ℤ); (s.2.1.val : ℤ), (s.2.2.val : ℤ)]
+lemma symm_add (x y : ℂ × ℂ × ℂ) : symm (x + y) = symm x + symm y := by
+  simp [S_mo_196390.symm]
 
-noncomputable def Xs (s : T3 p) : Matrix (Fin 2) (Fin 2) ℂ := (p : ℂ)⁻¹ • cz (Sint s)
+lemma shift_mem {Z : Matrix (Fin 2) (Fin 2) ℂ} (hZ : Z ∈ SiegelH2) (s : Fin 3 → ZMod p) :
+    Z + symm (xs s) ∈ SiegelH2 := by
+  simpa [SiegelH2, S_mo_196390.symm, xs, -ZMod.natCast_val] using hZ
 
-noncomputable def xs (s : T3 p) : ℂ × ℂ × ℂ :=
-  ((s.1.val : ℂ) / p, (s.2.1.val : ℂ) / p, (s.2.2.val : ℂ) / p)
-
-def pair (u s : T3 p) : ZMod p := u.1 * s.1 + u.2.1 * s.2.1 + u.2.2 * s.2.2
-
-noncomputable def phi (u : T3 p) : ℂ := if 4 * u.1 * u.2.2 - u.2.1 ^ 2 = 0 then 0 else 1
-
-noncomputable def coef [NeZero p] (s : T3 p) : ℂ :=
-  ((p : ℂ) ^ 3)⁻¹ * ∑ u : T3 p, phi u * ZMod.stdAddChar (-(pair u s))
-
-def red (p : ℕ) (t : ℤ × ℤ × ℤ) : T3 p := ((t.1 : ZMod p), (t.2.1 : ZMod p), (t.2.2 : ZMod p))
-
-lemma Xs_transpose (s : T3 p) : (Xs s)ᵀ = Xs s := by
-  ext i j; fin_cases i <;> fin_cases j <;> simp [Xs, Sint, cz]
-
-lemma symm_add (x : ℂ × ℂ × ℂ) (s : T3 p) :
-    S_mo_196390.symm (x + xs s) = S_mo_196390.symm x + Xs s := by
-  ext i j; fin_cases i <;> fin_cases j <;> simp [S_mo_196390.symm, xs, Xs, Sint, cz, div_eq_inv_mul]
-
-lemma Xs_im (s : T3 p) (i j : Fin 2) : (Xs s i j).im = 0 := by
-  fin_cases i <;> fin_cases j <;> simp [Xs, Sint, cz]
-
-lemma add_Xs_mem {Z : Matrix (Fin 2) (Fin 2) ℂ} (hZ : Z ∈ SiegelH2) (s : T3 p) :
-    Z + Xs s ∈ SiegelH2 := by
-  obtain ⟨hs, h0, hd⟩ := hZ
-  have hX : Xs s 0 1 = Xs s 1 0 := by
-    have := congrFun (congrFun (Xs_transpose s) 1) 0
-    rwa [transpose_apply] at this
-  refine ⟨?_, ?_, ?_⟩
-  · rw [Matrix.add_apply, Matrix.add_apply, hs, hX]
-  · rw [Matrix.add_apply, Complex.add_im, Xs_im, add_zero]
-    exact h0
-  · simp only [Matrix.add_apply, Complex.add_im, Xs_im, add_zero]
-    exact hd
-
-lemma fourierTerm_add [NeZero p] (t : ℤ × ℤ × ℤ) (W : Matrix (Fin 2) (Fin 2) ℂ) (s : T3 p) :
-    fourierTerm t (W + Xs s) = fourierTerm t W * ZMod.stdAddChar (pair (red p t) s) := by
-  have htr : (halfIntMat t * (W + Xs s)).trace = (halfIntMat t * W).trace +
-      ((t.1 * s.1.val + t.2.1 * s.2.1.val + t.2.2 * s.2.2.val : ℤ) : ℂ) / p := by
-    simp only [Matrix.trace_fin_two, Matrix.mul_apply, Fin.sum_univ_two, Matrix.add_apply]
-    simp [halfIntMat, Xs, Sint, cz]
-    ring
-  have hψ : ZMod.stdAddChar (pair (red p t) s) = cexp (2 * Real.pi * I *
-      ((t.1 * s.1.val + t.2.1 * s.2.1.val + t.2.2 * s.2.2.val : ℤ) : ℂ) / p) := by
-    rw [← ZMod.stdAddChar_coe]
-    congr 1
-    simp [pair, red]
-  rw [fourierTerm, fourierTerm, htr, hψ, mul_add, Complex.exp_add, mul_div_assoc]
-
-lemma sum_char [NeZero p] (v : T3 p) :
-    ∑ s : T3 p, ZMod.stdAddChar (pair v s) = if v = 0 then (p : ℂ) ^ 3 else 0 := by
-  have h1 : ∀ x : ZMod p, ∑ y : ZMod p, ZMod.stdAddChar (x * y) = if x = 0 then (p : ℂ) else 0 := by
-    intro x
-    have := AddChar.sum_mulShift (ψ := ZMod.stdAddChar (N := p)) x (ZMod.isPrimitive_stdAddChar p)
-    simp only [ZMod.card] at this
-    simpa [mul_comm] using this
-  have e : ∀ s : T3 p, ZMod.stdAddChar (pair v s) = ZMod.stdAddChar (v.1 * s.1) *
-      (ZMod.stdAddChar (v.2.1 * s.2.1) * ZMod.stdAddChar (v.2.2 * s.2.2)) := by
-    intro s; simp only [pair, AddChar.map_add_eq_mul]; ring
-  simp only [e, Fintype.sum_prod_type, ← Finset.mul_sum, ← Finset.sum_mul, h1]
-  obtain ⟨a, b, c⟩ := v
-  by_cases ha : a = 0 <;> by_cases hb : b = 0 <;> by_cases hc : c = 0 <;> simp [ha, hb, hc]
+lemma fourierTerm_add (t : ℤ × ℤ × ℤ) (W : Matrix (Fin 2) (Fin 2) ℂ) (s : Fin 3 → ZMod p) :
+    fourierTerm t (W + symm (xs s)) =
+      fourierTerm t W * stdAddChar (s ⬝ᵥ ![(t.1 : ZMod p), t.2.1, t.2.2]) := by
+  have h : s ⬝ᵥ ![(t.1 : ZMod p), t.2.1, t.2.2] =
+      ((t.1 * (s 0).val + t.2.1 * (s 1).val + t.2.2 * (s 2).val : ℤ) : ZMod p) := by
+    simp [dotProduct, Fin.sum_univ_three, mul_comm]
+  rw [fourierTerm, fourierTerm, h, stdAddChar_coe, ← Complex.exp_add]
+  congr 1
+  simp [halfIntMat, S_mo_196390.symm, xs, trace_fin_two, vecMul, dotProduct, Fin.sum_univ_two]
   ring
 
-lemma inversion [NeZero p] (w : T3 p) : ∑ s : T3 p, coef s * ZMod.stdAddChar (pair w s) = phi w := by
-  have hp0 : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne p)
-  have e : ∀ u s : T3 p, ZMod.stdAddChar (-(pair u s)) * ZMod.stdAddChar (pair w s) =
-      ZMod.stdAddChar (pair (w - u) s) := by
-    intro u s
-    rw [← AddChar.map_add_eq_mul]
-    congr 1
-    simp only [pair, Prod.fst_sub, Prod.snd_sub]
-    ring
-  simp only [coef, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  have e2 : ∀ u : T3 p, ∑ s : T3 p, ((p : ℂ) ^ 3)⁻¹ * (phi u * ZMod.stdAddChar (-(pair u s))) *
-      ZMod.stdAddChar (pair w s) = ((p : ℂ) ^ 3)⁻¹ * phi u * (if w - u = 0 then (p : ℂ) ^ 3 else 0) := by
-    intro u
-    rw [← sum_char, Finset.mul_sum]
-    refine Finset.sum_congr rfl (fun s _ => ?_)
-    rw [← e]
-    ring
-  simp only [e2, sub_eq_zero, mul_ite, mul_zero]
-  rw [Finset.sum_ite_eq]
-  simp only [Finset.mem_univ, if_true]
-  field_simp
+lemma sum_char (v : Fin 3 → ZMod p) :
+    ∑ s : Fin 3 → ZMod p, stdAddChar (s ⬝ᵥ v) = if v = 0 then (p : ℂ) ^ 3 else 0 := by
+  have h (s : Fin 3 → ZMod p) : stdAddChar (s ⬝ᵥ v) = ∏ i, stdAddChar (s i * v i) := by
+    simp [dotProduct, Fin.sum_univ_three, Fin.prod_univ_three, AddChar.map_add_eq_mul]
+  simp only [h, ← Fintype.prod_sum fun i x => stdAddChar (x * v i),
+    AddChar.sum_mulShift _ (isPrimitive_stdAddChar p), ZMod.card]
+  simp [Finset.prod_ite_zero, funext_iff]
 
-lemma phi_red (t : ℤ × ℤ × ℤ) :
-    phi (red p t) = if ¬ ((p : ℤ) ∣ 4 * t.1 * t.2.2 - t.2.1 ^ 2) then 1 else 0 := by
-  have h : (4 * (t.1 : ZMod p) * (t.2.2 : ZMod p) - (t.2.1 : ZMod p) ^ 2) =
-      ((4 * t.1 * t.2.2 - t.2.1 ^ 2 : ℤ) : ZMod p) := by push_cast; ring
-  simp only [phi, red, h, ZMod.intCast_zmod_eq_zero_iff_dvd]
+lemma depl_eq (a : Idx → ℂ) (F : Matrix (Fin 2) (Fin 2) ℂ → ℂ)
+    (hF_exp : ∀ Z ∈ SiegelH2, HasSum (fun t : Idx => a t * fourierTerm t.1 Z) (F Z)) :
+    ∃ c : (Fin 3 → ZMod p) → ℂ, ∀ W ∈ SiegelH2,
+      depletion p a W = ∑ s, c s * F (W + symm (xs s)) := by
+  obtain ⟨c, hc⟩ : ∃ c : (Fin 3 → ZMod p) → ℂ, ∀ w, ∑ s, c s * stdAddChar (s ⬝ᵥ w) =
+      if 4 * w 0 * w 2 - w 1 ^ 2 = 0 then 0 else 1 := by
+    let f (w : Fin 3 → ZMod p) : ℂ := if 4 * w 0 * w 2 - w 1 ^ 2 = 0 then 0 else 1
+    refine ⟨fun s => ((p : ℂ) ^ 3)⁻¹ * ∑ u, f u * stdAddChar (s ⬝ᵥ -u), fun w => ?_⟩
+    change _ = f w
+    simp only [mul_assoc, ← Finset.mul_sum, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    simp only [← Finset.mul_sum, ← AddChar.map_add_eq_mul, ← dotProduct_add, sum_char,
+      neg_add_eq_zero]
+    simp
+    field_simp
+    exact mul_div_cancel_left₀ _ (NeZero.ne _)
+  refine ⟨c, fun W hW => ((hasSum_sum (s := Finset.univ) fun s _ =>
+    (hF_exp _ (shift_mem hW s)).mul_left (c s)).congr_fun fun t => ?_).tsum_eq⟩
+  simp_rw [fourierTerm_add, ← mul_assoc (a t), mul_left_comm (c _), ← Finset.mul_sum, hc]
+  simp [← intCast_zmod_eq_zero_iff_dvd]
   split_ifs <;> simp_all
 
-lemma depl_eq [NeZero p] (a : Idx → ℂ) (F : Matrix (Fin 2) (Fin 2) ℂ → ℂ)
-    (hF_exp : ∀ Z ∈ SiegelH2, HasSum (fun t : Idx => a t * fourierTerm t.1 Z) (F Z))
-    {W : Matrix (Fin 2) (Fin 2) ℂ} (hW : W ∈ SiegelH2) :
-    depletion p a W = ∑ s : T3 p, coef s * F (W + Xs s) := by
-  have hs : HasSum (fun t : Idx => ∑ s : T3 p, coef s * (a t * fourierTerm t.1 (W + Xs s)))
-      (∑ s : T3 p, coef s * F (W + Xs s)) :=
-    hasSum_sum (fun s _ => (hF_exp _ (add_Xs_mem hW s)).mul_left (coef s))
-  have hfun : (fun t : Idx => ∑ s : T3 p, coef s * (a t * fourierTerm t.1 (W + Xs s))) =
-      fun t : Idx => if ¬ ((p : ℤ) ∣ 4 * t.1.1 * t.1.2.2 - t.1.2.1 ^ 2) then
-        a t * fourierTerm t.1 W else 0 := by
-    funext t
-    have : ∑ s : T3 p, coef s * (a t * fourierTerm t.1 (W + Xs s)) =
-        a t * fourierTerm t.1 W * ∑ s : T3 p, coef s * ZMod.stdAddChar (pair (red p t.1) s) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl (fun s _ => ?_)
-      rw [fourierTerm_add]
-      ring
-    rw [this, inversion, phi_red]
-    split_ifs <;> simp
-  rw [hfun] at hs
-  exact hs.tsum_eq
+lemma conj_exists (N : ℕ) (γ : Sp4Z) (hγ : InPrincipal (N * p ^ 2) γ) (s : Fin 3 → ZMod p)
+    {Z : Matrix (Fin 2) (Fin 2) ℂ} (hu : IsUnit (jfac γ Z)) :
+    ∃ γ' : Sp4Z, InPrincipal N γ' ∧ jfac γ' (Z + symm (xs s)) = jfac γ Z ∧
+      act γ' (Z + symm (xs s)) = act γ Z + symm (xs s) := by
+  set X := symm (xs s) with hX
+  have hXt : Xᵀ = X := by ext i j; fin_cases i <;> fin_cases j <;> rfl
+  have T (Y : Matrix (Fin 2) (Fin 2) ℂ) (hY : Yᵀ = Y) :
+      fromBlocks 1 Y 0 1 ∈ symplecticGroup (Fin 2) ℂ :=
+    SymplecticGroup.fromBlocks_mem_iff.2 (by simp [hY])
+  set S : Matrix (Fin 2) (Fin 2) ℤ := !![(s 0).val, (s 1).val; (s 1).val, (s 2).val] with hS
+  have hSX : S.map Int.cast = (p : ℂ) • X := by
+    ext i j; fin_cases i <;> fin_cases j <;> simp [S, X, S_mo_196390.symm, xs, mul_div_cancel₀, NeZero.ne p]
+  choose H hH using (show ∀ i j, ((N * p ^ 2 : ℕ) : ℤ) ∣
+      fromBlocks (γ.A - 1) γ.B γ.C (γ.D - 1) i j by
+    rintro (i|i) (j|j); exacts [(hγ i j).1, (hγ i j).2.1, (hγ i j).2.2.1, (hγ i j).2.2.2])
+  have hG : fromBlocks γ.A γ.B γ.C γ.D = 1 + ((N * p ^ 2 : ℕ) : ℤ) • of H := by
+    rw [← show fromBlocks (γ.A - 1) γ.B γ.C (γ.D - 1) = ((N * p ^ 2 : ℕ) : ℤ) • of H from
+      Matrix.ext hH]
+    simp [← fromBlocks_one, fromBlocks_add]
+  set c := (Int.castRingHom ℂ).mapMatrix (m := Fin 2 ⊕ Fin 2) with hc
+  have hP (Y : Matrix (Fin 2) (Fin 2) ℤ) (X : Matrix (Fin 2) (Fin 2) ℂ)
+      (h : Y.map Int.cast = (p : ℂ) • X) :
+      c (fromBlocks ((p : ℤ) • 1) Y 0 ((p : ℤ) • 1)) = (p : ℂ) • fromBlocks 1 X 0 1 := by
+    ext (i|i) (j|j) <;>
+      simp [c, Matrix.natCast_apply, Matrix.one_apply,
+        show (Y i j : ℂ) = p * X i j from congrFun₂ h i j]
+  set M := fromBlocks ((p : ℤ) • 1) S 0 ((p : ℤ) • 1) * of H *
+    fromBlocks ((p : ℤ) • 1) (-S) 0 ((p : ℤ) • 1) with hM
+  have e : c (1 + (N : ℤ) • M) =
+      fromBlocks 1 X 0 1 * c (fromBlocks γ.A γ.B γ.C γ.D) * fromBlocks 1 (-X) 0 1 := by
+    have h1 : (fromBlocks 1 X 0 1 : Matrix (Fin 2 ⊕ Fin 2) (Fin 2 ⊕ Fin 2) ℂ) * fromBlocks 1 (-X) 0 1 = 1 := by
+      simp [fromBlocks_multiply]
+    have h2 : (-S).map Int.cast = (p : ℂ) • -X := by rw [smul_neg, ← hSX]; ext; simp
+    rw [hG]
+    simp only [M, map_add, map_one, map_zsmul, map_mul, hP _ _ hSX, hP _ _ h2, mul_add, add_mul,
+      mul_one, h1, Matrix.mul_smul, Matrix.smul_mul]
+    push_cast
+    module
+  have hm : 1 + (N : ℤ) • M ∈ symplecticGroup (Fin 2) ℤ := by
+    have h : c (1 + (N : ℤ) • M) ∈ symplecticGroup (Fin 2) ℂ := by
+      rw [e]
+      exact mul_mem (mul_mem (T X hXt) (SymplecticGroup.map_mem ((mem_iff _).2 γ.sympl) _))
+        (T _ (by rw [transpose_neg, hXt]))
+    rw [SymplecticGroup.mem_iff'] at h ⊢
+    apply Matrix.map_injective (Int.castRingHom ℂ).injective_int
+    simp only [Matrix.map_mul, transpose_map, map_J]
+    exact h
+  obtain ⟨A', B', C', D', hb⟩ : ∃ A' B' C' D', fromBlocks A' B' C' D' = 1 + (N : ℤ) • M :=
+    ⟨_, _, _, _, fromBlocks_toBlocks _⟩
+  rw [← hb] at e hm
+  refine ⟨⟨A', B', C', D', (mem_iff _).1 hm⟩, fun i j => ?_, ?_⟩
+  · have h (x y) : (N : ℤ) ∣ (fromBlocks A' B' C' D' - 1) x y := by
+      rw [hb, add_sub_cancel_left]; exact dvd_mul_right _ _
+    exact ⟨by simpa [one_apply] using h (.inl i) (.inl j), by simpa using h (.inl i) (.inr j),
+      by simpa using h (.inr i) (.inl j), by simpa [one_apply] using h (.inr i) (.inr j)⟩
+  simp [c, fromBlocks_map, fromBlocks_multiply] at e
+  obtain ⟨eA, eB, eC, eD⟩ := e
+  unfold jfac act
+  dsimp only
+  rw [eA, eB, eC, eD, show γ.C.map (Int.cast : ℤ → ℂ) * (Z + X) + (-(γ.C.map Int.cast * X) +
+    γ.D.map Int.cast) = γ.C.map Int.cast * Z + γ.D.map Int.cast by noncomm_ring]
+  refine ⟨rfl, ?_⟩
+  rw [show (γ.A.map (Int.cast : ℤ → ℂ) + X * γ.C.map Int.cast) * (Z + X) +
+      (-((γ.A.map Int.cast + X * γ.C.map Int.cast) * X) +
+        (γ.B.map Int.cast + X * γ.D.map Int.cast)) =
+      γ.A.map Int.cast * Z + γ.B.map Int.cast +
+        X * (γ.C.map Int.cast * Z + γ.D.map Int.cast) by noncomm_ring,
+    add_mul, mul_assoc, mul_nonsing_inv _ hu, mul_one]
 
 end Fourier
-
-lemma decomp0 {m : ℤ} {X : Matrix (Fin 2) (Fin 2) ℤ} (h : ∀ i j, m ∣ X i j) :
-    ∃ X0 : Matrix (Fin 2) (Fin 2) ℤ, X = m • X0 := by
-  choose c hc using h
-  exact ⟨Matrix.of c, Matrix.ext hc⟩
-
-lemma decomp1 {m : ℤ} {X : Matrix (Fin 2) (Fin 2) ℤ} (h : ∀ i j, m ∣ (X - 1) i j) :
-    ∃ X0 : Matrix (Fin 2) (Fin 2) ℤ, X = 1 + m • X0 := by
-  obtain ⟨Y, hY⟩ := decomp0 h
-  exact ⟨Y, by rw [← hY]; abel⟩
-
-lemma conj_exists {p : ℕ} [NeZero p] (N : ℕ) (γ : Sp4Z) (hγ : InPrincipal (N * p ^ 2) γ)
-    (s : T3 p) :
-    ∃ γ' : Sp4Z, InPrincipal N γ' ∧ cz γ'.A = cz γ.A + Xs s * cz γ.C ∧
-      cz γ'.B = cz γ.B + Xs s * cz γ.D - (cz γ.A + Xs s * cz γ.C) * Xs s ∧
-      cz γ'.C = cz γ.C ∧ cz γ'.D = cz γ.D - cz γ.C * Xs s := by
-  have hp0 : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne p)
-  set m : ℤ := ((N * p ^ 2 : ℕ) : ℤ) with hm
-  obtain ⟨A0, eA⟩ := decomp1 (m := m) (X := γ.A) (fun i j => (hγ i j).1)
-  obtain ⟨B0, eB⟩ := decomp0 (m := m) (X := γ.B) (fun i j => (hγ i j).2.1)
-  obtain ⟨C0, eC⟩ := decomp0 (m := m) (X := γ.C) (fun i j => (hγ i j).2.2.1)
-  obtain ⟨D0, eD⟩ := decomp1 (m := m) (X := γ.D) (fun i j => (hγ i j).2.2.2)
-  have hS : cz (Sint s) = (p : ℂ) • Xs s := by
-    rw [Xs, smul_smul, mul_inv_cancel₀ hp0, one_smul]
-  let A1 : Matrix (Fin 2) (Fin 2) ℤ := (p : ℤ) ^ 2 • A0 + (p : ℤ) • (Sint s * C0)
-  let B1 : Matrix (Fin 2) (Fin 2) ℤ :=
-    (p : ℤ) ^ 2 • B0 + (p : ℤ) • (Sint s * D0 - A0 * Sint s) - Sint s * C0 * Sint s
-  let D1 : Matrix (Fin 2) (Fin 2) ℤ := (p : ℤ) ^ 2 • D0 - (p : ℤ) • (C0 * Sint s)
-  let A' : Matrix (Fin 2) (Fin 2) ℤ := 1 + (N : ℤ) • A1
-  let B' : Matrix (Fin 2) (Fin 2) ℤ := (N : ℤ) • B1
-  let D' : Matrix (Fin 2) (Fin 2) ℤ := 1 + (N : ℤ) • D1
-  have cA : cz A' = cz γ.A + Xs s * cz γ.C := by
-    rw [eA, eC]
-    simp only [A', A1, map_add cz, cz_smul, map_one cz, map_mul cz, hS, Matrix.smul_mul,
-      Matrix.mul_smul, smul_add, smul_smul]
-    rw [hm]
-    push_cast
-    module
-  have cB : cz B' = cz γ.B + Xs s * cz γ.D - (cz γ.A + Xs s * cz γ.C) * Xs s := by
-    rw [eA, eB, eC, eD]
-    simp only [B', B1, map_add cz, map_sub cz, cz_smul, map_one cz, map_mul cz, hS, Matrix.smul_mul,
-      Matrix.mul_smul, smul_add, smul_sub, smul_smul, Matrix.mul_add, Matrix.add_mul,
-      Matrix.one_mul, Matrix.mul_one]
-    rw [hm]
-    push_cast
-    module
-  have cD : cz D' = cz γ.D - cz γ.C * Xs s := by
-    rw [eC, eD]
-    simp only [D', D1, map_add cz, map_sub cz, cz_smul, map_one cz, map_mul cz, hS, Matrix.smul_mul,
-      Matrix.mul_smul, smul_sub, smul_smul]
-    rw [hm]
-    push_cast
-    module
-  obtain ⟨r1, r2, r3, r4⟩ := relsC γ
-  have hX := Xs_transpose s
-  set X := Xs s
-  set Ac := cz γ.A
-  set Bc := cz γ.B
-  set Cc := cz γ.C
-  set Dc := cz γ.D
-  have h1 : A'ᵀ * γ.C = γ.Cᵀ * A' := by
-    apply cz_inj
-    rw [map_mul cz, map_mul cz, cz_transpose, cz_transpose, cA, ← sub_eq_zero]
-    have e : (Ac + X * Cc)ᵀ * Cc - Ccᵀ * (Ac + X * Cc) = Acᵀ * Cc - Ccᵀ * Ac := by
-      rw [transpose_add, transpose_mul, hX]
-      noncomm_ring
-    rw [e, r1, sub_self]
-  have h2 : B'ᵀ * D' = D'ᵀ * B' := by
-    apply cz_inj
-    rw [map_mul cz, map_mul cz, cz_transpose, cz_transpose, cB, cD, ← sub_eq_zero]
-    have e : (Bc + X * Dc - (Ac + X * Cc) * X)ᵀ * (Dc - Cc * X) -
-        (Dc - Cc * X)ᵀ * (Bc + X * Dc - (Ac + X * Cc) * X) =
-        (Bcᵀ * Dc - Dcᵀ * Bc) + (Dcᵀ * Ac - Bcᵀ * Cc) * X - X * (Acᵀ * Dc - Ccᵀ * Bc) +
-          X * (Acᵀ * Cc - Ccᵀ * Ac) * X := by
-      simp only [transpose_add, transpose_sub, transpose_mul, hX]
-      noncomm_ring
-    rw [e, r1, r2, r3, r4]
-    noncomm_ring
-  have h3 : A'ᵀ * D' - γ.Cᵀ * B' = 1 := by
-    apply cz_inj
-    rw [map_sub cz, map_mul cz, map_mul cz, cz_transpose, cz_transpose, cA, cB, cD, map_one cz]
-    have e : (Ac + X * Cc)ᵀ * (Dc - Cc * X) - Ccᵀ * (Bc + X * Dc - (Ac + X * Cc) * X) =
-        (Acᵀ * Dc - Ccᵀ * Bc) + (Ccᵀ * Ac - Acᵀ * Cc) * X := by
-      simp only [transpose_add, transpose_mul, hX]
-      noncomm_ring
-    rw [e, r3, r1, sub_self]
-    noncomm_ring
-  refine ⟨⟨A', B', γ.C, D', sympl_of _ _ _ _ h1 h2 h3⟩, ?_, cA, cB, rfl, cD⟩
-  intro i j
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact ⟨A1 i j, by simp only [A', add_sub_cancel_left, Matrix.smul_apply, smul_eq_mul]⟩
-  · exact ⟨B1 i j, by simp only [B', Matrix.smul_apply, smul_eq_mul]⟩
-  · refine ⟨(p : ℤ) ^ 2 * C0 i j, ?_⟩
-    rw [eC, Matrix.smul_apply, smul_eq_mul, hm]
-    push_cast
-    ring
-  · exact ⟨D1 i j, by simp only [D', add_sub_cancel_left, Matrix.smul_apply, smul_eq_mul]⟩
 
 end OMA.P_mo_196390
 
@@ -421,41 +221,13 @@ open OMA.S_mo_196390 OMA.P_mo_196390 Complex Matrix in
 theorem OMA.solution : type_of% @OMA.S_mo_196390.main := by
   intro N _hN p hp _hp2 _hpN k Γ hΓ F hF_hol hF_mod a hF_exp
   have : NeZero p := ⟨hp.ne_zero⟩
-  refine ⟨?_, ?_⟩
-  · have hc : ∀ s : T3 p, DifferentiableOn ℂ
-        (fun x : ℂ × ℂ × ℂ => F (OMA.S_mo_196390.symm (x + xs s)))
-        {x | OMA.S_mo_196390.symm x ∈ SiegelH2} := by
-      intro s
-      have hd : DifferentiableOn ℂ (fun y : ℂ × ℂ × ℂ => y + xs s)
-          {x | OMA.S_mo_196390.symm x ∈ SiegelH2} :=
-        DifferentiableOn.add_const (xs s) differentiableOn_id
-      exact hF_hol.comp hd (fun x hx => by
-        show OMA.S_mo_196390.symm (x + xs s) ∈ SiegelH2
-        rw [symm_add]; exact add_Xs_mem hx s)
-    have hsum : DifferentiableOn ℂ
-        (fun x : ℂ × ℂ × ℂ => ∑ s : T3 p, coef s * F (OMA.S_mo_196390.symm (x + xs s)))
-        {x | OMA.S_mo_196390.symm x ∈ SiegelH2} :=
-      DifferentiableOn.fun_sum (fun s _ => (hc s).const_mul (coef s))
-    refine hsum.congr (fun x hx => ?_)
-    rw [depl_eq a F hF_exp hx]
-    refine Finset.sum_congr rfl (fun s _ => ?_)
-    rw [symm_add]
-  · intro γ hγ Z hZ
-    obtain ⟨hu, hW⟩ := act_mem γ hZ
-    rw [depl_eq a F hF_exp hW, depl_eq a F hF_exp hZ, Finset.mul_sum]
-    refine Finset.sum_congr rfl (fun s _ => ?_)
-    obtain ⟨γ', hγ', eA, eB, eC, eD⟩ := conj_exists N γ hγ s
-    have hM : cz γ.C * (Z + Xs s) + (cz γ.D - cz γ.C * Xs s) = cz γ.C * Z + cz γ.D := by
-      noncomm_ring
-    have hN : (cz γ.A + Xs s * cz γ.C) * (Z + Xs s) +
-        (cz γ.B + Xs s * cz γ.D - (cz γ.A + Xs s * cz γ.C) * Xs s) =
-        (cz γ.A * Z + cz γ.B) + Xs s * (cz γ.C * Z + cz γ.D) := by
-      noncomm_ring
-    have h1 : act γ' (Z + Xs s) = act γ Z + Xs s := by
-      rw [act_eq, act_eq, eA, eB, eC, eD, hM, hN, Matrix.add_mul, Matrix.mul_assoc,
-        mul_nonsing_inv _ hu, Matrix.mul_one]
-    have h2 : jfac γ' (Z + Xs s) = jfac γ Z := by
-      rw [jfac_eq, jfac_eq, eC, eD, hM]
-    rw [← h1, hF_mod γ' (hΓ γ' hγ') _ (add_Xs_mem hZ s), h2]
-    ring
-
+  obtain ⟨c, hc⟩ := depl_eq (p := p) a F hF_exp
+  refine ⟨DifferentiableOn.congr ?_ fun x hx => hc _ hx, fun γ hγ Z hZ => ?_⟩
+  · simp only [← symm_add]
+    exact DifferentiableOn.fun_sum fun s _ => (hF_hol.comp (differentiableOn_id.add_const (xs s))
+      fun x hx => by simpa [symm_add] using shift_mem hx s).const_mul _
+  · obtain ⟨hu, hW⟩ := act_mem γ hZ
+    rw [hc _ hW, hc _ hZ, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    obtain ⟨γ', hγ', hj, ha⟩ := conj_exists N γ hγ s hu
+    rw [← ha, hF_mod γ' (hΓ γ' hγ') _ (shift_mem hZ s), hj, mul_left_comm]
