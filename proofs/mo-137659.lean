@@ -1,17 +1,17 @@
 import OMAStatements.S_mo_137659
 
 theorem OMA.solution : type_of% @OMA.S_mo_137659.main := by
-  ext ⟨x, y⟩
-  simp only [Set.mem_setOf_eq, Set.mem_insert_iff, Set.mem_singleton_iff, Prod.mk.injEq]
+  ext q
+  simp only [Set.mem_setOf_eq, Set.mem_insert_iff, Set.mem_singleton_iff]
   constructor
   · intro h
-    have hx : x ^ 2 - 1 = 0 := by nlinarith [sq_nonneg (x ^ 2 - 1), sq_nonneg (y ^ 2 - 1)]
-    have hy : y ^ 2 - 1 = 0 := by nlinarith [sq_nonneg (x ^ 2 - 1), sq_nonneg (y ^ 2 - 1)]
-    have hx' : x = 1 ∨ x = -1 := by
-      have : (x - 1) * (x + 1) = 0 := by linarith
-      rcases mul_eq_zero.mp this with h1 | h1 <;> [left; right] <;> linarith
-    have hy' : y = 1 ∨ y = -1 := by
-      have : (y - 1) * (y + 1) = 0 := by linarith
-      rcases mul_eq_zero.mp this with h1 | h1 <;> [left; right] <;> linarith
-    rcases hx' with rfl | rfl <;> rcases hy' with rfl | rfl <;> simp
-  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> norm_num
+    have hx : (q.1 ^ 2 - 1) ^ 2 = 0 := by
+      nlinarith [sq_nonneg (q.2 ^ 2 - 1), h]
+    have hy : (q.2 ^ 2 - 1) ^ 2 = 0 := by
+      nlinarith [sq_nonneg (q.1 ^ 2 - 1), h]
+    have hx1 : q.1 ^ 2 = 1 := by nlinarith
+    have hy1 : q.2 ^ 2 = 1 := by nlinarith
+    rcases sq_eq_one_iff.mp hx1 with hx | hx <;>
+      rcases sq_eq_one_iff.mp hy1 with hy | hy <;>
+      simp [Prod.ext_iff, hx, hy]
+  · rintro (rfl | rfl | rfl | rfl) <;> norm_num
