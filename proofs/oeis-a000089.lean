@@ -1,322 +1,120 @@
 import OMAStatements.S_oeis_a000089
 
 namespace OMA.OeisA000089
-open ArithmeticFunction OMA.S_oeis_a000089
+open ArithmeticFunction OMA.S_oeis_a000089 Finset
 
-/-- number of roots of x^2+1 in ZMod n -/
 noncomputable def r (n : ℕ) : ℕ := Nat.card {x : ZMod n // x ^ 2 + 1 = 0}
 
-lemma a_eq_r (n : ℕ) (hn : n ≠ 0) : a n = (r n : ℤ) := by
-  let : NeZero n := ⟨hn⟩
+lemma a_eq_r (n : ℕ) (hn : n ≠ 0) : a n = r n := by
+  have : NeZero n := ⟨hn⟩
   have root (x : ℕ) : (x ^ 2 + 1) % n = 0 ↔ (x : ZMod n) ^ 2 + 1 = 0 := by
-    rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
-    push_cast
-    rfl
-  simp only [a, ArithmeticFunction.coe_mk, hn, if_false, r]
-  congr 1
-  rw [← Nat.card_eq_finsetCard]
-  exact Nat.card_congr
-    { toFun := fun x => ⟨(x.val : ZMod n), (root x.val).mp (Finset.mem_filter.mp x.2).2⟩
-      invFun := fun y => ⟨y.val.val, Finset.mem_filter.mpr
-        ⟨Finset.mem_range.mpr (ZMod.val_lt _), (root _).mpr (by simpa only [ZMod.natCast_zmod_val] using y.2)⟩⟩
-      left_inv := fun x => Subtype.ext (ZMod.val_natCast_of_lt (Finset.mem_range.mp (Finset.mem_filter.mp x.2).1))
-      right_inv := fun y => Subtype.ext (ZMod.natCast_zmod_val y.val) }
+    rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]; simp
+  simp only [a, r, coe_mk, hn, if_false, Nat.card_eq_fintype_card, Fintype.card_subtype]
+  refine congrArg _ (card_nbij' (↑) ZMod.val ?_ ?_ ?_ ?_) <;> intro x hx <;>
+    simp_all [ZMod.val_lt, Nat.mod_eq_of_lt]
 
 lemma r_mul {m n : ℕ} (h : m.Coprime n) : r (m * n) = r m * r n := by
-  unfold r
-  rw [← Nat.card_prod]
-  apply Nat.card_congr
   let e := ZMod.chineseRemainder h
-  refine (Equiv.subtypeEquiv (q := fun y : ZMod m × ZMod n => (y.1 ^ 2 + 1 = 0) ∧ (y.2 ^ 2 + 1 = 0))
-    e.toEquiv ?_).trans (Equiv.subtypeProdEquivProd (p := fun x : ZMod m => x ^ 2 + 1 = 0)
-      (q := fun x : ZMod n => x ^ 2 + 1 = 0))
-  intro x
-  have h1 : e (x ^ 2 + 1) = e x ^ 2 + 1 := by simp
-  have h2 : (e x ^ 2 + 1 = 0) ↔ ((e x).1 ^ 2 + 1 = 0) ∧ ((e x).2 ^ 2 + 1 = 0) := by
-    rw [Prod.ext_iff]; simp
-  change _ ↔ ((e x).1 ^ 2 + 1 = 0) ∧ ((e x).2 ^ 2 + 1 = 0)
-  rw [← h2, ← h1, map_eq_zero_iff e e.injective]
+  simp only [r, ← Nat.card_prod]
+  exact Nat.card_congr ((e.toEquiv.subtypeEquiv fun x => by
+    rw [← map_eq_zero_iff e e.injective]; simp [Prod.ext_iff]).trans Equiv.subtypeProdEquivProd)
 
-lemma a_one : a 1 = 1 := by
-  simp [a]
-  decide
-
-lemma a_mult : IsMultiplicative a := by
-  refine ⟨a_one, fun {m n} h => ?_⟩
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  rw [a_eq_r _ (by positivity), a_eq_r m hm.ne', a_eq_r n hn.ne', r_mul h]
-  push_cast
-  ring
-
-lemma root_iff (n : ℕ) (x : ZMod n) : x ^ 2 + 1 = 0 ↔ (n : ℤ) ∣ (x.cast : ℤ) ^ 2 + 1 := by
-  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-  push_cast
-  exact Iff.rfl
-
-lemma not_dvd_of_root {p : ℕ} (hp : p.Prime) {X : ℤ} (h : (p : ℤ) ∣ X ^ 2 + 1) :
-    ¬ (p : ℤ) ∣ X := by
-  intro hX
-  have h2 : (p : ℤ) ∣ X ^ 2 := dvd_pow hX two_ne_zero
-  have h3 : (p : ℤ) ∣ 1 := by
-    have := dvd_sub h h2
-    simpa using this
-  have : p ∣ 1 := by exact_mod_cast h3
-  exact hp.one_lt.ne' (Nat.dvd_one.mp this)
-
-lemma not_dvd_two {p : ℕ} (hp : p.Prime) (h2 : p ≠ 2) : ¬ (p : ℤ) ∣ 2 := by
-  intro h
-  have : p ∣ 2 := by exact_mod_cast h
-  rcases Nat.prime_two.eq_one_or_self_of_dvd p this with h' | h'
-  · exact hp.one_lt.ne' h'
-  · exact h2 h'
-
-lemma not_dvd_two_mul {p : ℕ} (hp : p.Prime) (h2 : p ≠ 2) {X : ℤ} (h : (p : ℤ) ∣ X ^ 2 + 1) :
-    ¬ (p : ℤ) ∣ 2 * X := by
-  intro hd
-  rcases (Nat.prime_iff_prime_int.mp hp).dvd_or_dvd hd with h' | h'
-  · exact not_dvd_two hp h2 h'
-  · exact not_dvd_of_root hp h h'
-
-lemma uniq {p k : ℕ} (hp : p.Prime) (h2 : p ≠ 2) (hk : 1 ≤ k) {X R : ℤ}
-    (hX : (p : ℤ) ^ k ∣ X ^ 2 + 1) (hR : (p : ℤ) ^ k ∣ R ^ 2 + 1) :
-    (p : ℤ) ^ k ∣ X - R ∨ (p : ℤ) ^ k ∣ X + R := by
-  have hP := Nat.prime_iff_prime_int.mp hp
-  have hpX : (p : ℤ) ∣ X ^ 2 + 1 := dvd_trans (dvd_pow_self _ (by omega)) hX
-  have hd : (p : ℤ) ^ k ∣ (X - R) * (X + R) := by
-    have := dvd_sub hX hR
-    rwa [show X ^ 2 + 1 - (R ^ 2 + 1) = (X - R) * (X + R) by ring] at this
-  by_cases h1 : (p : ℤ) ∣ X - R
-  · have h1' : ¬ (p : ℤ) ∣ X + R := by
-      intro h1'
-      apply not_dvd_two_mul hp h2 hpX
-      have := dvd_add h1 h1'
-      rwa [show X - R + (X + R) = 2 * X by ring] at this
-    left
-    exact (((Prime.coprime_iff_not_dvd hP).mpr h1').pow_left).dvd_of_dvd_mul_right hd
-  · right
-    exact (((Prime.coprime_iff_not_dvd hP).mpr h1).pow_left).dvd_of_dvd_mul_left hd
-
-lemma hensel {p : ℕ} (hp : p.Prime) (h2 : p ≠ 2) {X0 : ℤ} (h0 : (p : ℤ) ∣ X0 ^ 2 + 1) :
-    ∀ k, 1 ≤ k → ∃ X : ℤ, (p : ℤ) ^ k ∣ X ^ 2 + 1 := by
-  intro k hk
-  induction k, hk using Nat.le_induction with
-  | base => exact ⟨X0, by simpa using h0⟩
-  | succ k hk ih =>
-    obtain ⟨X, c, hc⟩ := ih
-    have hpX : (p : ℤ) ∣ X ^ 2 + 1 := dvd_trans (dvd_pow_self _ (by omega)) ⟨c, hc⟩
-    have hcop : IsCoprime (2 * X) (p : ℤ) :=
-      ((Prime.coprime_iff_not_dvd (Nat.prime_iff_prime_int.mp hp)).mpr
-        (not_dvd_two_mul hp h2 hpX)).symm
-    obtain ⟨u, v, huv⟩ := hcop
-    obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
-    refine ⟨X + (-c * u) * (p : ℤ) ^ (j + 1), c * v + (c * u) ^ 2 * (p : ℤ) ^ j, ?_⟩
-    linear_combination hc + (-(p : ℤ) ^ (j + 1) * c) * huv
-
-lemma exists_root {p : ℕ} (hp : p.Prime) (h2 : p ≠ 2) (h1 : p % 4 = 1) :
-    ∀ k, 1 ≤ k → ∃ X : ℤ, (p : ℤ) ^ k ∣ X ^ 2 + 1 := by
-  have := Fact.mk hp
-  obtain ⟨y, hy⟩ := ZMod.exists_sq_eq_neg_one_iff.mpr (by omega : p % 4 ≠ 3)
-  have : y ^ 2 + 1 = 0 := by linear_combination -hy
-  exact hensel hp h2 ((root_iff p y).mp this)
-
-lemma r_one_mod {p k : ℕ} (hp : p.Prime) (h2 : p ≠ 2) (h1 : p % 4 = 1) (hk : 1 ≤ k) :
-    r (p ^ k) = 2 := by
-  have : NeZero (p ^ k) := ⟨pow_ne_zero _ hp.ne_zero⟩
-  obtain ⟨X, hX⟩ := exists_root hp h2 h1 k hk
-  have hx : (X : ZMod (p ^ k)) ^ 2 + 1 = 0 := by
-    have := (ZMod.intCast_zmod_eq_zero_iff_dvd (X ^ 2 + 1) (p ^ k)).mpr (by exact_mod_cast hX)
-    push_cast at this
-    exact this
-  have hpX : (p : ℤ) ∣ X ^ 2 + 1 := dvd_trans (dvd_pow_self _ (by omega)) hX
-  have hne : (X : ZMod (p ^ k)) ≠ -(X : ZMod (p ^ k)) := by
-    intro h
-    have h' : ((2 * X : ℤ) : ZMod (p ^ k)) = 0 := by
-      push_cast
-      linear_combination h
-    rw [ZMod.intCast_zmod_eq_zero_iff_dvd] at h'
-    push_cast at h'
-    exact not_dvd_two_mul hp h2 hpX (dvd_trans (dvd_pow_self _ (by omega)) h')
-  unfold r
-  rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-  have : (Finset.univ.filter fun y : ZMod (p ^ k) => y ^ 2 + 1 = 0) =
-      {(X : ZMod (p ^ k)), -(X : ZMod (p ^ k))} := by
-    ext y
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-      Finset.mem_singleton]
-    constructor
-    · intro hy
-      have hY := (root_iff _ y).mp hy
-      push_cast at hY
-      rcases uniq hp h2 hk hY hX with h | h
-      · left
-        have h' : (((y.cast : ℤ) - X : ℤ) : ZMod (p ^ k)) = 0 := by
-          rw [ZMod.intCast_zmod_eq_zero_iff_dvd]; push_cast; exact h
-        push_cast at h'
-        linear_combination h'
-      · right
-        have h' : (((y.cast : ℤ) + X : ℤ) : ZMod (p ^ k)) = 0 := by
-          rw [ZMod.intCast_zmod_eq_zero_iff_dvd]; push_cast; exact h
-        push_cast at h'
-        linear_combination h'
-    · rintro (rfl | rfl)
-      · exact hx
-      · linear_combination hx
-  rw [this, Finset.card_pair hne]
-
-lemma r_three_mod {p k : ℕ} (hp : p.Prime) (h3 : p % 4 = 3) (hk : 1 ≤ k) :
-    r (p ^ k) = 0 := by
-  have := Fact.mk hp
-  unfold r
-  rw [Nat.card_eq_zero]
-  left
-  refine ⟨fun ⟨y, hy⟩ => ?_⟩
-  have hY := (root_iff _ y).mp hy
-  push_cast at hY
-  have hp' : (p : ℤ) ∣ (y.cast : ℤ) ^ 2 + 1 := dvd_trans (dvd_pow_self _ (by omega)) hY
-  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd] at hp'
-  push_cast at hp'
-  have : IsSquare (-1 : ZMod p) := ⟨((y.cast : ℤ) : ZMod p), by linear_combination -hp'⟩
-  exact (ZMod.exists_sq_eq_neg_one_iff.mp this) h3
-
-lemma r_two_pow {k : ℕ} (hk : 2 ≤ k) : r (2 ^ k) = 0 := by
-  unfold r
-  rw [Nat.card_eq_zero]
-  left
-  refine ⟨fun ⟨y, hy⟩ => ?_⟩
-  have hY := (root_iff _ y).mp hy
-  push_cast at hY
-  have h4 : ((4 : ℕ) : ℤ) ∣ (y.cast : ℤ) ^ 2 + 1 :=
-    dvd_trans (by norm_num; exact pow_dvd_pow 2 hk) hY
-  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd] at h4
-  push_cast at h4
-  have key : ∀ z : ZMod 4, z ^ 2 + 1 ≠ 0 := by decide
-  exact key _ h4
-
-lemma a_two : a 2 = 1 := by
-  simp [a]
-  decide
-
-lemma a_pow_odd {p k : ℕ} (hp : p.Prime) (h2 : p ≠ 2) (hk : 1 ≤ k) :
-    a (p ^ k) = 1 + chi p := by
-  rw [a_eq_r _ (pow_ne_zero _ hp.ne_zero)]
-  have hodd : p % 2 = 1 := (hp.eq_two_or_odd).resolve_left h2
-  rcases (by omega : p % 4 = 1 ∨ p % 4 = 3) with h | h
-  · rw [r_one_mod hp h2 h hk]
-    norm_num [chi, h]
-  · rw [r_three_mod hp h hk]
-    simp [chi, h]
+lemma a_mult : IsMultiplicative a :=
+  IsMultiplicative.iff_ne_zero.mpr ⟨rfl, fun hm hn h => by simp [a_eq_r, hm, hn, r_mul h]⟩
 
 lemma a_two_pow {k : ℕ} (hk : 2 ≤ k) : a (2 ^ k) = 0 := by
-  rw [a_eq_r _ (by positivity), r_two_pow hk]
-  simp
+  have : IsEmpty {z : ZMod (2 ^ k) // z ^ 2 + 1 = 0} := ⟨fun ⟨y, hy⟩ => by
+    have key : ∀ z : ZMod 4, z ^ 2 + 1 ≠ 0 := by decide
+    let f := ZMod.castHom (show 4 ∣ 2 ^ k from pow_dvd_pow 2 hk) (ZMod 4)
+    exact key (f y) (by simpa using congrArg f hy)⟩
+  simp [a_eq_r, r]
 
-def c (p : ℕ) : ℤ := if p ≠ 2 then 1 + chi p else 1
+lemma a_pow_odd {p k : ℕ} (hp : p.Prime) (h2 : p ≠ 2) (hk : 1 ≤ k) : a (p ^ k) = 1 + chi p := by
+  have := Fact.mk hp
+  have : Fact (1 < p ^ k) := ⟨Nat.one_lt_pow (by omega) hp.one_lt⟩
+  have hodd := hp.odd_of_ne_two h2
+  rw [a_eq_r _ (pow_ne_zero _ hp.ne_zero), r, chi]
+  split_ifs with h1
+  · have := IsLocalRing.of_surjective' _ (ZMod.ringHom_surjective (PadicInt.toZModPow (p := p) k))
+    obtain ⟨y, hy⟩ := ZMod.exists_sq_eq_neg_one_iff.mpr (show p % 4 ≠ 3 by omega)
+    have h3 : p ∣ y.val ^ 2 + 1 := by
+      rw [← ZMod.natCast_eq_zero_iff]; simp [sq, ← hy]
+    have h4 := dvd_sub_pow_of_dvd_sub (p := p) (a := (y.val : ZMod (p ^ k)) ^ 2) (b := -1)
+      (by simpa using Nat.cast_dvd_cast (α := ZMod (p ^ k)) h3) (k - 1)
+    rw [Nat.sub_add_cancel hk, ← Nat.cast_pow p, ZMod.natCast_self, zero_dvd_iff,
+      hodd.pow.neg_one_pow] at h4
+    obtain ⟨x, hx⟩ : ∃ x : ZMod (p ^ k), x ^ 2 + 1 = 0 :=
+      ⟨(y.val : ZMod (p ^ k)) ^ p ^ (k - 1), by rw [pow_right_comm]; linear_combination h4⟩
+    have h2x : IsUnit (2 * x) := by
+      refine .mul ?_ (.of_mul_eq_one (-x) (by linear_combination -hx))
+      exact_mod_cast (ZMod.isUnit_iff_coprime 2 (p ^ k)).mpr (Nat.coprime_two_left.mpr hodd.pow)
+    have key (z : ZMod (p ^ k)) : z ∈ ({x, -x} : Finset _) ↔ z ^ 2 + 1 = 0 := by
+      rw [mem_insert, mem_singleton]
+      refine ⟨by rintro (rfl | rfl) <;> simpa using hx, fun hz => ?_⟩
+      have e : (x - z) * (x + z) = 0 := by linear_combination hx - hz
+      rcases IsLocalRing.isUnit_or_isUnit_of_isUnit_add
+        (show IsUnit (x - z + (x + z)) by convert h2x using 1; ring) with h | h
+      · exact .inr (by linear_combination h.mul_right_eq_zero.mp e)
+      · exact .inl (by linear_combination -h.mul_left_eq_zero.mp e)
+    rw [Nat.subtype_card _ key, card_pair fun e => h2x.ne_zero (by linear_combination e)]
+    rfl
+  · have : IsEmpty {z : ZMod (p ^ k) // z ^ 2 + 1 = 0} := ⟨fun ⟨y, hy⟩ => by
+      have := hp.eq_two_or_odd.resolve_left h2
+      refine ZMod.mod_four_ne_three_of_sq_eq_neg_one (p := p)
+        (y := ZMod.castHom (dvd_pow_self p (by omega : k ≠ 0)) (ZMod p) y) ?_ (by omega)
+      rw [← map_pow, eq_neg_of_add_eq_zero_left hy, map_neg, map_one]⟩
+    simp
 
-def C : ArithmeticFunction ℤ := prodPrimeFactors c
+def h : ArithmeticFunction ℤ :=
+  liouville.pmul (prodPrimeFactors fun p => if p ≠ 2 then 1 + chi p else 1)
 
-def h : ArithmeticFunction ℤ := liouville.pmul C
+lemma h_mult : IsMultiplicative h := isMultiplicative_liouville.pmul (.prodPrimeFactors _)
 
-lemma h_mult : IsMultiplicative h := isMultiplicative_liouville.pmul (IsMultiplicative.prodPrimeFactors c)
+lemma h_pow {p : ℕ} (hp : p.Prime) (k : ℕ) :
+    h (p ^ (k + 1)) = (-1) ^ (k + 1) * if p ≠ 2 then 1 + chi p else 1 := by
+  have := pow_ne_zero (k + 1) hp.ne_zero
+  rw [h, pmul_apply, liouville_apply this, prodPrimeFactors_apply this,
+    cardFactors_apply_prime_pow hp, Nat.primeFactors_prime_pow k.succ_ne_zero hp, prod_singleton]
 
-lemma h_apply {n : ℕ} (hn : n ≠ 0) :
-    h n = (-1) ^ (cardFactors n) * ∏ p ∈ n.primeFactors, c p := by
-  rw [h, pmul_apply, liouville_apply hn, C, prodPrimeFactors_apply hn]
-
-lemma h_pow {p k : ℕ} (hp : p.Prime) :
-    h (p ^ k) = (-1) ^ k * (if k = 0 then 1 else c p) := by
-  have hne : p ^ k ≠ 0 := pow_ne_zero _ hp.ne_zero
-  rw [h_apply hne, cardFactors_apply_prime_pow hp]
-  congr 1
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp
-  · rw [Nat.primeFactors_prime_pow hk.ne' hp]
-    simp [hk.ne']
-
-lemma c_nonneg (p : ℕ) : 0 ≤ c p := by
-  unfold c chi
-  split_ifs <;> norm_num
-
-lemma abs_h {n : ℕ} (hn : 1 ≤ n) : |h n| = A091400 n := by
-  have hne : n ≠ 0 := by omega
-  rw [h_apply hne, abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul,
-    abs_of_nonneg (Finset.prod_nonneg fun p _ => c_nonneg p), A091400, Finset.prod_filter]
-  rfl
-
-lemma conv_two (F G : ℕ → ℤ) (_hF0 : F 0 = 1) (hF1 : F 1 = 1) (hF : ∀ x, F (x + 2) = 0)
-    (hG : ∀ y, G y = (-1) ^ y) (m : ℕ) :
-    ∑ x ∈ Finset.range (m + 2), F x * G (m + 1 - x) = 0 := by
-  rw [Finset.sum_range_succ', Finset.sum_range_succ']
-  simp only [hF, zero_mul, Finset.sum_const_zero, _hF0, hF1, hG, zero_add, one_mul]
-  rw [show m + 1 - (0 + 1) = m by omega, show m + 1 - 0 = m + 1 by omega, pow_succ]
-  ring
-
-lemma conv_zero (F G : ℕ → ℤ) (hF : ∀ x, F (x + 1) = 0)
-    (hG : ∀ y, G (y + 1) = 0) (m : ℕ) :
-    ∑ x ∈ Finset.range (m + 2), F x * G (m + 1 - x) = 0 := by
-  rw [Finset.sum_range_succ']
-  simp [hF, hG]
-
-lemma sum_G (G : ℕ → ℤ) (hG0 : G 0 = 1) (hG : ∀ y, G (y + 1) = 2 * (-1) ^ (y + 1)) (m : ℕ) :
-    ∑ x ∈ Finset.range (m + 1), G x = (-1) ^ m := by
-  induction m with
-  | zero => simp [hG0]
-  | succ m ih =>
-    rw [Finset.sum_range_succ, ih, hG, pow_succ]
-    ring
-
-lemma conv_two' (F G : ℕ → ℤ) (hF0 : F 0 = 1) (hF : ∀ x, F (x + 1) = 2) (hG0 : G 0 = 1)
-    (hG : ∀ y, G (y + 1) = 2 * (-1) ^ (y + 1)) (m : ℕ) :
-    ∑ x ∈ Finset.range (m + 2), F x * G (m + 1 - x) = 0 := by
-  rw [Finset.sum_range_succ']
-  simp only [hF, hF0, one_mul, Nat.sub_zero, Nat.succ_sub_succ_eq_sub]
-  have reflected := Finset.sum_range_reflect G (m + 1)
-  simp only [Nat.add_sub_cancel] at reflected
-  rw [← Finset.mul_sum, reflected, sum_G G hG0 hG m, hG, pow_succ]
-  ring
+lemma abs_h {n : ℕ} (hn : n ≠ 0) : |h n| = A091400 n := by
+  simp [h, liouville_apply, prodPrimeFactors_apply, hn, abs_prod, A091400, prod_filter]
+  exact prod_congr rfl fun p _ => by unfold chi; split_ifs <;> norm_num
 
 lemma ah_one : a * h = 1 := by
   rw [IsMultiplicative.eq_iff_eq_on_prime_powers _ (a_mult.mul h_mult) _ isMultiplicative_one]
   intro p i hp
   rcases i with _ | m
   · simp [a_mult.map_one, h_mult.map_one]
-  rw [ArithmeticFunction.one_apply_ne (by
-    intro h1; exact absurd (Nat.pow_eq_one.mp h1) (by simp [hp.one_lt.ne']))]
-  rw [mul_apply, Nat.sum_divisorsAntidiagonal (fun x y => a x * h y), Nat.sum_divisors_prime_pow hp]
-  have e : ∑ x ∈ Finset.range (m + 1 + 1), a (p ^ x) * h (p ^ (m + 1) / p ^ x) =
-      ∑ x ∈ Finset.range (m + 2), (fun j => a (p ^ j)) x * (fun j => h (p ^ j)) (m + 1 - x) := by
-    apply Finset.sum_congr rfl
-    intro x hx
-    simp only [Finset.mem_range] at hx
-    rw [Nat.pow_div (by omega) hp.pos]
-  rw [e]
+  rw [one_apply_ne (Nat.one_lt_pow m.succ_ne_zero hp.one_lt).ne', mul_apply,
+    Nat.sum_divisorsAntidiagonal (a · * h ·), Nat.sum_divisors_prime_pow hp,
+    sum_congr rfl fun x hx => by rw [Nat.pow_div (mem_range_succ_iff.mp hx) hp.pos],
+    sum_range_succ', pow_zero, a_mult.map_one, one_mul, Nat.sub_zero]
   by_cases h2 : p = 2
   · subst h2
-    refine conv_two (fun j => a (2 ^ j)) (fun j => h (2 ^ j)) ?_ ?_ ?_ ?_ m
-    · simp [a_mult.map_one]
-    · simpa using a_two
-    · intro x; exact a_two_pow (by omega)
-    · intro y; rw [h_pow hp]; split_ifs <;> simp [c]
-  have hodd : p % 2 = 1 := (hp.eq_two_or_odd).resolve_left h2
-  rcases (by omega : p % 4 = 1 ∨ p % 4 = 3) with h4 | h4
-  · refine conv_two' (fun j => a (p ^ j)) (fun j => h (p ^ j)) ?_ ?_ ?_ ?_ m
-    · simp [a_mult.map_one]
-    · intro x; rw [a_pow_odd hp h2 (by omega)]; norm_num [chi, h4]
-    · simp [h_mult.map_one]
-    · intro y; rw [h_pow hp]; norm_num [c, chi, h2, h4]; ring
-  · refine conv_zero (fun j => a (p ^ j)) (fun j => h (p ^ j)) ?_ ?_ m
-    · intro x; rw [a_pow_odd hp h2 (by omega)]; simp [chi, h4]
-    · intro y; rw [h_pow hp]; simp [c, chi, h2, h4]
+    have H (k) : h (2 ^ k) = (-1) ^ k := by cases k <;> simp [h_pow hp, h_mult.map_one]
+    rw [sum_range_succ', sum_eq_zero, zero_add, H, H, pow_succ]
+    · simp [show a 2 = 1 from rfl]
+      ring
+    · intro x _
+      rw [a_two_pow (by omega), zero_mul]
+  have T (n : ℕ) : ∑ i ∈ range (n + 1), h (p ^ (n - i)) = (-chi p) ^ n := by
+    induction n with
+    | zero => simp [h_mult.map_one]
+    | succ n ih =>
+      rw [sum_range_succ']
+      simp only [Nat.add_sub_add_right, ih, Nat.sub_zero, h_pow hp, if_pos h2]
+      unfold chi
+      split_ifs <;> ring
+  have e := T (m + 1)
+  rw [sum_range_succ'] at e
+  simp only [a_pow_odd hp h2 (Nat.le_add_left 1 _), Nat.add_sub_add_right, ← mul_sum, T,
+    Nat.sub_zero] at e ⊢
+  linear_combination e
 
 end OMA.OeisA000089
 
 open OMA.OeisA000089 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a000089.main := by
   intro g hg n hn
-  have eq : g = h := by
-    calc g = (h * OMA.S_oeis_a000089.a) * g := by rw [mul_comm h, ah_one, one_mul]
-      _ = h := by rw [mul_assoc, hg, mul_one]
-  rw [eq]
-  exact abs_h hn
+  rw [show g = h by rw [← one_mul g, ← ah_one, mul_comm _ h, mul_assoc, hg, mul_one]]
+  exact abs_h (by omega)
