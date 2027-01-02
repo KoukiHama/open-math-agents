@@ -3041,18 +3041,24 @@ merger_state() {  # reads $my_f into ms_sha ms_seen ms_open ms_look (decimal; no
 # at any time: 7 of the merger's 15 groups from 21:18Z to 22:44Z were built again or lost their push (22:44Z, 27 requests).
 # Its groups are those it pushed with Git: only these set that clock, and their committer is the job's own account. A
 # merge made through GitHub's API (tools/rest_merge.py, a person's) has GitHub as committer, sets no clock and is passed over.
-# Only while the push gap on main is the one line "180". (A wave of 36 requests or more may go earlier, up to one push's
-# length: the merger has 27 slots. More slots: the switch off, or MERGER_EARLY_MIN_GROUP above them.)
+# Only while the push gap on main is the one line "180", or "150" or "120": then the same with 140 or 110 s in place of 170. (With these
+# the merger itself goes back to 180 for an hour after a refusal, merger_spacing.sh gap_held: 140 and 110 s are within both.)
+# (A wave of 36 requests or more may go earlier, up to one push's length: the merger has 27 slots. More slots: the switch off, or MERGER_EARLY_MIN_GROUP above them.)
 merger_window() {  # $1 main as fetched: the seconds left of that time (0: none)
-  local t now on
+  local t now on q
   on=$(GIT_NO_LAZY_FETCH=1 git -C "$WS" ls-tree "$1" -- .github/lanes-merger-window .github/merger-push-gap 2>/dev/null)
-  [[ $on == "100644 blob b3d86404ab540b6e27a80c1e6db0d9c0113e2ddd"$'\t'".github/lanes-merger-window"$'\n'"100644 blob 3af99eeec11bbfeb1fc5514129c2cd6e97503dbd"$'\t'".github/merger-push-gap" ]] || { echo 0; return 0; }
+  case $on in
+    "100644 blob b3d86404ab540b6e27a80c1e6db0d9c0113e2ddd"$'\t'".github/lanes-merger-window"$'\n'"100644 blob 3af99eeec11bbfeb1fc5514129c2cd6e97503dbd"$'\t'".github/merger-push-gap") q=170 ;;   # (180)
+    "100644 blob b3d86404ab540b6e27a80c1e6db0d9c0113e2ddd"$'\t'".github/lanes-merger-window"$'\n'"100644 blob fa8f08cb6ff8a30dd34a3b442009bdfc798a7316"$'\t'".github/merger-push-gap") q=140 ;;   # (150)
+    "100644 blob b3d86404ab540b6e27a80c1e6db0d9c0113e2ddd"$'\t'".github/lanes-merger-window"$'\n'"100644 blob 52bd8e43afb01d0c9747f1fedf2fc94684ee4cc4"$'\t'".github/merger-push-gap") q=110 ;;   # (120)
+    *) echo 0; return 0 ;;
+  esac
   t=$(GIT_NO_LAZY_FETCH=1 git -C "$WS" log --first-parent -n 200 --format='%H %ct %P%x09%ce%x09%s' "$1" 2>/dev/null |
     awk -F'\t' '{ n = split($1, h, " "); split($3, w, " ") } $2 == "41898282+github-actions[bot]@users.noreply.github.com" &&
       ((n == 4 && $3 !~ /^\[(batch|site)\] / && $3 ~ /\(#[0-9]+\)$/) ||
        ($3 ~ /^\[group\] [0-9]+ pull requests$/ && w[2] >= 2 && n == w[2] + 3)) { print h[2]; exit }')
   now=$(date +%s)
-  if [[ ${t:-} =~ ^[0-9]{1,12}$ ]] && (( 10#$t <= now + 5 && now < 10#$t + 170 )); then echo $(( 10#$t + 170 - now )); else echo 0; fi
+  if [[ ${t:-} =~ ^[0-9]{1,12}$ ]] && (( 10#$t <= now + 5 && now < 10#$t + q )); then echo $(( 10#$t + q - now )); else echo 0; fi
 }
 merger_yield_for() {  # $1 main as fetched: seconds to wait for the merger's turn (0: none)
   local my_y my_o my_sl my_idle my_d my_f ms_sha ms_seen ms_open ms_look m t now look

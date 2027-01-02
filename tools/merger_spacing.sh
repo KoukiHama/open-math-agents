@@ -68,14 +68,27 @@ ordinary_group_clock_enabled() {
     (( now >= expiry ))
 }
 
+# A gap of 120 or 150 s in .github/merger-push-gap (180 on main; 91 is the floor below) holds only while GitHub takes our
+# pushes: for an hour after a push to main that failed, whatever the reason (main moved, a 429, no answer, GitHub's hourly
+# limit, its worker stopped in it), a read of Git's that GitHub refused (gh-failfast.tsv, tools/merger_backoff.sh), or an
+# answer of its API that said to wait (rest-wait, tools/rest_merge.py), it is 180. Known to this session only: the next one starts without it. Other values: as they are.
+gap_held() {  # $1 now
+  local root=$GITHUB_WORKSPACE newest=""
+  [[ ! -e $root/gap-push-open && -z $(find "$root/gap-refused-at" "$root/rest-wait" -mmin -60 2>/dev/null) ]] || return 0
+  newest=$(tail -n 1 "$root/gh-failfast.tsv" 2>/dev/null) || return 1
+  [[ $newest =~ ^[1-9][0-9]{9}$ ]] && (( $1 - newest < 3600 ))
+}
+
 writer_gap_remaining() {
   local now=$1 last gap due started ended extra clock=${OMA_WRITER_CLOCK:-/tmp/oma-last-group-push}
   read -r last < "$clock" || return 1
   # Review slots and the publisher may have older private checkouts.
-  gap=$(tr -cd '0-9' 2>/dev/null < "$GITHUB_WORKSPACE/base/.github/merger-push-gap") || gap=
-  gap=${gap:-${OMA_PUSH_GAP:-60}}
+  # (the file is one number. Missing, unreadable or anything else in it: 180, never a shorter gap by mistake)
+  gap=$(tr -d '\r\0' 2>/dev/null < "$GITHUB_WORKSPACE/base/.github/merger-push-gap") || gap=
+  [[ $gap =~ ^[0-9]{1,5}$ ]] || gap=${OMA_PUSH_GAP:-180}
   [[ $last =~ ^[0-9]+$ && $gap =~ ^[0-9]+$ ]] || return 1
   gap=$((10#$gap))
+  if (( gap == 120 || gap == 150 )) && gap_held "$now"; then gap=180; fi
   due=$((last + (gap > 91 ? gap : 91)))
   if [[ -f $clock.ordinary ]] && ordinary_group_clock_enabled "$now" &&
       read -r started ended extra < "$clock.ordinary" &&
@@ -131,7 +144,12 @@ writer_transport() {
     printf '%s %s%s\n' "$before" "$((now + kill + 10))" "${ord_started:+ $ord_started $ord_ended}" > "$clock.before" || :
   else rm -f "$clock.before"; fi
   printf '%s\n' "$((now + kill + 10))" > "$clock" || return 75
+  # (gap_held: one left open is a worker stopped in its push)
+  [[ ! -e $GITHUB_WORKSPACE/gap-push-open ]] || : > "$GITHUB_WORKSPACE/gap-refused-at" || :
+  : > "$GITHUB_WORKSPACE/gap-push-open" || :
   timeout -k 3 "$kill" "$@" || rc=$?
+  (( rc == 0 )) || : > "$GITHUB_WORKSPACE/gap-refused-at" || :
+  rm -f "$GITHUB_WORKSPACE/gap-push-open"
   # API 5xx responses can be ambiguous. Keep the conservative deadline on
   # failure, including if the shell is interrupted while transport is open.
   (( rc == 0 )) || return "$rc"

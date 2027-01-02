@@ -48,12 +48,28 @@ for who in 'github-actions[bot]' somebody; do
   main 'on\n' '180\n' 175; api 5 "$who"; window 0 "a group 175 s ago, then a merge by $who through the API"
   main 'on\n' '180\n' 60; api 5 "$who"; window 110 "a group 60 s ago, then a merge by $who through the API"; yields 0 "the same"; ok 110 "the same"
 done
+# a gap of 120: 110 s of quiet time
+main 'on\n' '120\n' 60 10; window 50 "gap 120, 60 s after the group was made"; yields 0 "gap 120"; ok 50 "gap 120"; gap 30 "gap 120, a landing 10 s ago"
+main 'on\n' '120\n' 5; yields 0 "gap 120, a group just landed"; ok 105 "gap 120, a group just landed"
+main 'on\n' '120\n' 85 10; yields 15 "gap 120, 25 s left"; no "gap 120, 25 s left"; gap 90 "gap 120, 25 s left"
+main 'on\n' '120\n' 130; window 0 "gap 120, the merger's turn"; yields 15 "gap 120, the merger's turn"; no "gap 120, the merger's turn"
+main 'off\n' '120\n' 60; window 0 "gap 120, switch off"; main - '120\n' 60; window 0 "gap 120, no switch"
+# a gap of 150: 140 s
+main 'on\n' '150\n' 60 10; window 80 "gap 150, 60 s after the group was made"; yields 0 "gap 150"; ok 80 "gap 150"
+main 'on\n' '150\n' 115; yields 15 "gap 150, 25 s left"; no "gap 150, 25 s left"
+main 'on\n' '150\n' 145; window 0 "gap 150, the merger's turn"; main 'off\n' '150\n' 60; window 0 "gap 150, switch off"
 # off, or the merger at another pace: as before
 for v in - '' 'off\n' 'on' 'on \n' 'on 60\n'; do main "$v" '180\n' 60 10; yields 15 "switch [$v]"; no "switch [$v]"; gap 90 "switch [$v]"; done
-for v in '90\n' '60\n' '' '180'; do main 'on\n' "$v" 60 10; yields 15 "push gap [$v]"; no "push gap [$v]"; gap 90 "push gap [$v]"; done
+for v in '90\n' '60\n' '91\n' '150' '120' '120\n\n' ' 120\n' '' '180'; do main 'on\n' "$v" 60 10; yields 15 "push gap [$v]"; no "push gap [$v]"; gap 90 "push gap [$v]"; done
 # the merger's clock: a group's successor never reads main before the quiet time is over
 export OMA_WRITER_SPACING=1 GITHUB_WORKSPACE=$T OMA_WRITER_CLOCK=$T/clock; mkdir -p "$T/base/.github"; echo 180 > "$T/base/.github/merger-push-gap"
 source "$here/tools/merger_spacing.sh"; now=$(date +%s); echo "$now" > "$T/clock"   # (a push that ended now, of a group made before it)
 (( $(writer_gap_remaining "$now") >= 170 )) || fail "the merger's next turn comes $(writer_gap_remaining "$now") s after its push"
+# the same at 120, for a push of any length: the group was made before it
+echo 120 > "$T/base/.github/merger-push-gap"; rm -f "$T/base/.github/merger-dedicated-writer"
+for took in 0 5 25 60 150; do
+  echo "$now" > "$T/clock"; echo "$(( now - took )) $now" > "$T/clock.ordinary"
+  left=$(OMA_ORDINARY_GROUP_TURN=1 writer_gap_remaining "$now"); (( left >= 110 - took && left >= 91 )) || fail "gap 120, a push of $took s: the next turn $left s after it"
+done
 (( FAILS == 0 )) || { echo "$FAILS failures" >&2; exit 1; }
 echo "lanes merger window: all checks passed"

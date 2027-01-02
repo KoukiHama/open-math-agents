@@ -387,7 +387,7 @@ jobs:
           PGDATABASE=publisher_migration bash tests/test_publisher_migration.sh
           createdb credit_queue_migration
           PGDATABASE=credit_queue_migration bash tests/test_credit_queue_migration.sh
-          bash tests/test_merger_spacing.sh
+          bash tests/test_merger_spacing.sh && bash tests/test_merger_gap_held.sh
           # The merger's start with the publisher mirror unset, 0 and 1: writer-block-main, its deadline, the saved cursor.
           bash tests/test_merger_loop.sh
           bash tests/test_merger_push_kill.sh
