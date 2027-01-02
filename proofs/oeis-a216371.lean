@@ -1,6 +1,7 @@
 import OMAStatements.S_oeis_a216371
 import Mathlib
 
+section
 open OMA.S_oeis_a216371
 
 theorem OMA.oddPart_two_pow_mul (k x : ℕ) (hx : Odd x) : oddPart (2 ^ k * x) = x := by
@@ -210,278 +211,70 @@ theorem OMA.prime_of_QQ (b : ℕ) (hb : Odd b) (hb3 : 3 ≤ b) (hQ : OMA.QQ b) :
     have h2 : (1 : ZMod p) = 0 := neg_eq_zero.mp h1.symm
     exact one_ne_zero h2
 
-def OMA.RR (b : ℕ) : Prop :=
-  ∀ r : ZMod b, r ≠ 0 → ∃ s : ℕ, r * 2 ^ s = 1 ∨ r * 2 ^ s = -1
-
-theorem OMA.two_ne_zero' (p : ℕ) [Fact p.Prime] (hodd : Odd p) : (2 : ZMod p) ≠ 0 := by
-  intro h
-  have h1 : ((2 : ℕ) : ZMod p) = 0 := by exact_mod_cast h
-  rw [ZMod.natCast_eq_zero_iff] at h1
-  have h2 := Nat.le_of_dvd (by norm_num) h1
-  have hp2 := (Fact.out : p.Prime).two_le
-  obtain ⟨c, hc⟩ := hodd
-  omega
-
-theorem OMA.RR_of_QQ (p : ℕ) [Fact p.Prime] (hodd : Odd p) (hQ : OMA.QQ p) : OMA.RR p := by
-  have hp2 := (Fact.out : p.Prime).two_le
-  have h2 : (2 : ZMod p) ^ (p - 1) = 1 :=
-    ZMod.pow_card_sub_one_eq_one (OMA.two_ne_zero' p hodd)
-  have hpow : (2 : ZMod p) * 2 ^ (p - 2) = 1 := by
-    rw [← pow_succ']
-    have h3 : p - 2 + 1 = p - 1 := by obtain ⟨c, hc⟩ := hodd; omega
-    rw [h3]; exact h2
-  have main : ∀ a : ℕ, 0 < a → a < p →
-      ∃ s : ℕ, (a : ZMod p) * 2 ^ s = 1 ∨ (a : ZMod p) * 2 ^ s = -1 := by
-    intro a
-    induction a using Nat.strong_induction_on with
-    | _ a ih =>
-      intro ha0 hap
-      rcases Nat.even_or_odd a with he | ho
-      · obtain ⟨a', ha'⟩ := he
-        obtain ⟨s, hs⟩ := ih a' (by omega) (by omega) (by omega)
-        refine ⟨s + (p - 2), ?_⟩
-        have hcast : (a : ZMod p) = 2 * (a' : ZMod p) := by rw [ha']; push_cast; ring
-        rcases hs with hs | hs
-        · left; rw [hcast, pow_add]
-          linear_combination (2 * 2 ^ (p - 2) : ZMod p) * hs + hpow
-        · right; rw [hcast, pow_add]
-          linear_combination (2 * 2 ^ (p - 2) : ZMod p) * hs - hpow
-      · by_cases h : 2 * a < p
-        · exact hQ a ho h
-        · have hlt : p - a < a := by obtain ⟨c, hc⟩ := hodd; omega
-          obtain ⟨s, hs⟩ := ih (p - a) hlt (by omega) (by omega)
-          refine ⟨s, ?_⟩
-          have hcast : ((p - a : ℕ) : ZMod p) = -(a : ZMod p) := by
-            rw [Nat.cast_sub hap.le, ZMod.natCast_self, zero_sub]
-          rw [hcast] at hs
-          rcases hs with hs | hs
-          · right; linear_combination (-1 : ZMod p) * hs
-          · left; linear_combination (-1 : ZMod p) * hs
-  intro r hr
-  have hv : ((r.val : ℕ) : ZMod p) = r := ZMod.natCast_zmod_val r
-  have h5 := main r.val (by
-      rcases Nat.eq_zero_or_pos r.val with h | h
-      · exact absurd ((ZMod.val_eq_zero r).1 h) hr
-      · exact h) (ZMod.val_lt r)
-  rwa [hv] at h5
-
-theorem OMA.QQ_of_RR (p : ℕ) (hR : OMA.RR p) : OMA.QQ p := by
-  intro x hx hx2
-  apply hR
-  intro h
-  rw [ZMod.natCast_eq_zero_iff] at h
-  have h1 := Nat.le_of_dvd hx.pos h
-  omega
-
-def OMA.MM (p m : ℕ) : Prop := (2 : ZMod p) ^ m = 1 ∨ (2 : ZMod p) ^ m = -1
-
-theorem OMA.A003558_eq (p : ℕ) (hodd : Odd p) :
-    A003558 ((p - 1) / 2) = sInf {m : ℕ | 0 < m ∧ OMA.MM p m} := by
-  have hp : 2 * ((p - 1) / 2) + 1 = p := by obtain ⟨c, hc⟩ := hodd; omega
-  unfold A003558
-  rw [hp]
-  congr 1
-  ext m
-  simp only [Set.mem_ofPred_eq, OMA.MM]
-  have e1 : (2 ^ m ≡ 1 [MOD p]) ↔ (2 : ZMod p) ^ m = 1 := by
-    rw [← ZMod.natCast_eq_natCast_iff]
-    simp
-  have e2 : (p ∣ 2 ^ m + 1) ↔ (2 : ZMod p) ^ m = -1 := by
-    rw [← ZMod.natCast_eq_zero_iff]
-    push_cast
-    exact eq_neg_iff_add_eq_zero.symm
-  rw [e1, e2]
-
-theorem OMA.pm_mul {p : ℕ} (a b : ZMod p) (ha : a = 1 ∨ a = -1) (hb : b = 1 ∨ b = -1) :
-    a * b = 1 ∨ a * b = -1 := by
-  rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> simp
-
-theorem OMA.pm_pow {p : ℕ} (a : ZMod p) (ha : a = 1 ∨ a = -1) (n : ℕ) :
-    a ^ n = 1 ∨ a ^ n = -1 := by
-  induction n with
-  | zero => left; simp
-  | succ n ih => rw [pow_succ]; exact OMA.pm_mul _ _ ih ha
-
-theorem OMA.qo_facts (p : ℕ) [Fact p.Prime] (hodd : Odd p) :
-    ∃ q : ℕ, A003558 ((p - 1) / 2) = q ∧ 0 < q ∧ OMA.MM p q ∧
-      (∀ m, OMA.MM p m → q ∣ m) ∧ q ∣ p / 2 := by
-  have hp2 := (Fact.out : p.Prime).two_le
-  have h20 := OMA.two_ne_zero' p hodd
-  have hhalf : OMA.MM p (p / 2) := ZMod.pow_div_two_eq_neg_one_or_one p h20
-  have hne : {m : ℕ | 0 < m ∧ OMA.MM p m}.Nonempty :=
-    ⟨p / 2, by obtain ⟨c, hc⟩ := hodd; omega, hhalf⟩
-  have hmem := Nat.sInf_mem hne
-  have hmin : ∀ m, 0 < m → OMA.MM p m → sInf {m : ℕ | 0 < m ∧ OMA.MM p m} ≤ m :=
-    fun m h1 h2 => Nat.sInf_le ⟨h1, h2⟩
-  rw [← OMA.A003558_eq p hodd] at hmem hmin
-  generalize A003558 ((p - 1) / 2) = q at hmem hmin
-  obtain ⟨hq0, hMq⟩ := hmem
-  have hdiv : ∀ m, OMA.MM p m → q ∣ m := by
-    intro m hm
-    have hmod : OMA.MM p (m % q) := by
-      have hdecomp : (2 : ZMod p) ^ m = 2 ^ (m % q) * (2 ^ q) ^ (m / q) := by
-        rw [← pow_mul, ← pow_add, Nat.mod_add_div]
-      have hpm := OMA.pm_pow _ hMq (m / q)
-      unfold OMA.MM at hm ⊢
-      rw [hdecomp] at hm
-      rcases hpm with h | h
-      · rw [h, mul_one] at hm; exact hm
-      · rw [h] at hm
-        rcases hm with hm | hm
-        · right; linear_combination (-1 : ZMod p) * hm
-        · left; linear_combination (-1 : ZMod p) * hm
-    by_contra hnd
-    have hpos : 0 < m % q := Nat.pos_of_ne_zero (fun h => hnd (Nat.dvd_of_mod_eq_zero h))
-    have h1 := hmin (m % q) hpos hmod
-    have h2 := Nat.mod_lt m hq0
-    omega
-  exact ⟨q, rfl, hq0, hMq, hdiv, hdiv _ hhalf⟩
-
-def OMA.FF (p : ℕ) : ℕ × ZMod p → ZMod p := fun x => x.2 * 2 ^ x.1
-
-def OMA.DD (p q : ℕ) : Finset (ℕ × ZMod p) :=
-  (Finset.range q) ×ˢ ({1, -1} : Finset (ZMod p))
-
-theorem OMA.mem_DD (p q : ℕ) (s : ℕ) (e : ZMod p) :
-    (s, e) ∈ OMA.DD p q ↔ s < q ∧ (e = 1 ∨ e = -1) := by
-  unfold OMA.DD
-  simp only [Finset.mem_product, Finset.mem_range, Finset.mem_insert, Finset.mem_singleton]
-
-theorem OMA.card_univ_erase (p : ℕ) [Fact p.Prime] :
-    (Finset.univ.erase (0 : ZMod p)).card = p - 1 := by
-  rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
-
-theorem OMA.card_le_of_RR (p q : ℕ) [Fact p.Prime] (hq0 : 0 < q) (hMq : OMA.MM p q)
-    (hR : OMA.RR p) : p - 1 ≤ 2 * q := by
-  have hsub : (Finset.univ.erase (0 : ZMod p)) ⊆ (OMA.DD p q).image (OMA.FF p) := by
-    intro r hr
-    have hr0 : r ≠ 0 := Finset.ne_of_mem_erase hr
-    obtain ⟨s, hs⟩ := hR r⁻¹ (inv_ne_zero hr0)
-    have hη := OMA.pm_pow _ hMq (s / q)
-    have hdecomp : (2 : ZMod p) ^ s = 2 ^ (s % q) * (2 ^ q) ^ (s / q) := by
-      rw [← pow_mul, ← pow_add, Nat.mod_add_div]
-    have hε := OMA.pm_mul _ _ hs hη
-    have h2s : (r⁻¹ * 2 ^ s) * 2 ^ s = r := by
-      rcases hs with hs | hs
-      · rw [hs, one_mul]; exact ((inv_mul_eq_one₀ hr0).1 hs).symm
-      · rw [hs]
-        have h7 := (inv_mul_eq_iff_eq_mul₀ hr0).1 hs
-        rw [h7]; ring
-    rw [Finset.mem_image]
-    refine ⟨(s % q, r⁻¹ * 2 ^ s * (2 ^ q) ^ (s / q)), ?_, ?_⟩
-    · rw [OMA.mem_DD]
-      exact ⟨Nat.mod_lt _ hq0, hε⟩
-    · show r⁻¹ * 2 ^ s * (2 ^ q) ^ (s / q) * 2 ^ (s % q) = r
-      linear_combination h2s - (r⁻¹ * 2 ^ s) * hdecomp
-  have h1 := Finset.card_le_card hsub
-  rw [OMA.card_univ_erase] at h1
-  have h2 : ((OMA.DD p q).image (OMA.FF p)).card ≤ (OMA.DD p q).card := Finset.card_image_le
-  have h3 : (OMA.DD p q).card ≤ q * 2 := by
-    unfold OMA.DD
-    rw [Finset.card_product, Finset.card_range]
-    exact Nat.mul_le_mul_left q Finset.card_le_two
-  omega
-
-theorem OMA.RR_of_card (p q : ℕ) [Fact p.Prime] (hodd : Odd p) (_hq0 : 0 < q)
-    (hMq : OMA.MM p q) (hdiv : ∀ m, OMA.MM p m → q ∣ m) (hcard : 2 * q = p - 1) : OMA.RR p := by
-  have h20 := OMA.two_ne_zero' p hodd
-  have h1n : (1 : ZMod p) ≠ -1 := by
-    intro h
-    apply h20
-    linear_combination h
-  have key : ∀ s t : ℕ, s ≤ t → t < q → ∀ e e' : ZMod p, (e = 1 ∨ e = -1) → (e' = 1 ∨ e' = -1) →
-      e * 2 ^ s = e' * 2 ^ t → s = t := by
-    intro s t hst htq e e' he he' h
-    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hst
-    have h2s : (2 : ZMod p) ^ s ≠ 0 := pow_ne_zero _ h20
-    have h' : e = e' * 2 ^ d := by
-      apply mul_right_cancel₀ h2s
-      rw [h, pow_add]; ring
-    have hM : OMA.MM p d := by
-      have he'2 : e' * e' = 1 := by rcases he' with rfl | rfl <;> simp
-      have h8 : (2 : ZMod p) ^ d = e' * e := by
-        rw [h']; linear_combination (-(2 : ZMod p) ^ d) * he'2
-      unfold OMA.MM; rw [h8]; exact OMA.pm_mul _ _ he' he
-    have h9 := hdiv d hM
-    have hd0 : d = 0 := Nat.eq_zero_of_dvd_of_lt h9 (by omega)
-    omega
-  have hinj : Set.InjOn (OMA.FF p) (OMA.DD p q : Set (ℕ × ZMod p)) := by
-    rintro ⟨s, e⟩ hx ⟨t, e'⟩ hy hxy
-    rw [Finset.mem_coe, OMA.mem_DD] at hx hy
-    have hxy' : e * 2 ^ s = e' * 2 ^ t := hxy
-    have hst : s = t := by
-      rcases le_total s t with h | h
-      · exact key s t h hy.1 e e' hx.2 hy.2 hxy'
-      · exact (key t s h hx.1 e' e hy.2 hx.2 hxy'.symm).symm
-    subst hst
-    have hee : e = e' := mul_right_cancel₀ (pow_ne_zero _ h20) hxy'
-    rw [hee]
-  have hsub : (OMA.DD p q).image (OMA.FF p) ⊆ Finset.univ.erase (0 : ZMod p) := by
-    intro r hr
-    rw [Finset.mem_image] at hr
-    obtain ⟨⟨s, e⟩, hx, rfl⟩ := hr
-    rw [OMA.mem_DD] at hx
-    refine Finset.mem_erase.2 ⟨?_, Finset.mem_univ _⟩
-    show e * 2 ^ s ≠ 0
-    refine mul_ne_zero ?_ (pow_ne_zero _ h20)
-    rcases hx.2 with rfl | rfl <;> simp
-  have hcardD : ((OMA.DD p q).image (OMA.FF p)).card = 2 * q := by
-    rw [Finset.card_image_of_injOn hinj]
-    unfold OMA.DD
-    rw [Finset.card_product, Finset.card_range, Finset.card_pair h1n]; ring
-  have heq : (OMA.DD p q).image (OMA.FF p) = Finset.univ.erase (0 : ZMod p) :=
-    Finset.eq_of_subset_of_card_le hsub (by rw [hcardD, OMA.card_univ_erase, hcard])
-  intro r hr
-  have hmem : r ∈ (OMA.DD p q).image (OMA.FF p) := by
-    rw [heq]; exact Finset.mem_erase.2 ⟨hr, Finset.mem_univ _⟩
-  rw [Finset.mem_image] at hmem
-  obtain ⟨⟨s, e⟩, hx, rfl⟩ := hmem
-  rw [OMA.mem_DD] at hx
-  refine ⟨q - s, ?_⟩
-  have h10 : e * 2 ^ s * 2 ^ (q - s) = e * (2 : ZMod p) ^ q := by
-    rw [mul_assoc, ← pow_add]
-    congr 2
-    omega
-  show e * 2 ^ s * 2 ^ (q - s) = 1 ∨ e * 2 ^ s * 2 ^ (q - s) = -1
-  rw [h10]
-  exact OMA.pm_mul _ _ hx.2 hMq
-
 theorem OMA.lhs_iff (p : ℕ) [Fact p.Prime] (hodd : Odd p) :
-    A135303 ((p - 1) / 2) = 1 ↔ OMA.RR p := by
-  obtain ⟨q, hq, hq0, hMq, hdiv, hdvd⟩ := OMA.qo_facts p hodd
+    A135303 ((p - 1) / 2) = 1 ↔ OMA.QQ p := by
   have hp := (Fact.out : p.Prime)
   have hp2 := hp.two_le
-  have hp' : 2 * ((p - 1) / 2) + 1 = p := by obtain ⟨c, hc⟩ := hodd; omega
-  have hle : 2 * q ≤ p - 1 := by
-    have h1 := Nat.le_of_dvd (by obtain ⟨c, hc⟩ := hodd; omega) hdvd
-    omega
-  unfold A135303
-  rw [hq, hp', Nat.totient_prime hp]
+  obtain ⟨c, hc⟩ := hodd
+  have hp' : 2 * ((p - 1) / 2) + 1 = p := by omega
+  have h20 : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rw [ZMod.ringChar_zmod_n]; omega)
+  let u := Units.mk0 _ h20
+  have sq : ∀ (v : (ZMod p)ˣ) s, v ^ 2 * (u ^ 2) ^ s = 1 ↔
+      (v : ZMod p) * 2 ^ s = 1 ∨ (v : ZMod p) * 2 ^ s = -1 := fun v s => by
+    rw [pow_right_comm, ← mul_pow, ← sq_eq_one_iff, Units.ext_iff]
+    rfl
+  have hA : A003558 ((p - 1) / 2) = orderOf (u ^ 2) := by
+    rw [orderOf, Function.minimalPeriod_eq_sInf_n_pos_IsPeriodicPt, A003558, hp']
+    congr 1
+    ext m
+    have h := sq 1 m
+    simp only [one_pow, one_mul, Units.val_one] at h
+    simp only [Set.mem_ofPred_eq, isPeriodicPt_mul_iff_pow_eq_one, h, ← ZMod.natCast_eq_natCast_iff,
+      ← ZMod.natCast_eq_zero_iff, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one, add_eq_zero_iff_eq_neg]
+  have hle : Subgroup.zpowers (u ^ 2) ≤ (powMonoidHom 2).range := Subgroup.zpowers_le.2 ⟨u, rfl⟩
+  have key : OMA.QQ p ↔ (powMonoidHom 2).range ≤ Subgroup.zpowers (u ^ 2) := by
+    constructor
+    · intro hQ
+      have main : ∀ a : ℕ, ∀ v : (ZMod p)ˣ, (v : ZMod p) = a → a < p → v ^ 2 ∈ Subgroup.zpowers (u ^ 2) := by
+        intro a
+        induction a using Nat.strong_induction_on with
+        | _ a ih =>
+          intro v hv hap
+          have ha0 : a ≠ 0 := by rintro rfl; simp at hv
+          rcases Nat.even_or_odd a with ⟨b, hb⟩ | ho
+          · have h := ih b (by omega) (u⁻¹ * v) (by
+              rw [Units.val_mul, Units.inv_mul_eq_iff_eq_mul, hv, hb, Nat.cast_add]
+              exact (two_mul _).symm) (by omega)
+            have := mul_mem (Subgroup.mem_zpowers (u ^ 2)) h
+            rwa [← mul_pow, mul_inv_cancel_left] at this
+          by_cases h : 2 * a < p
+          · obtain ⟨s, hs⟩ := hQ a ho h
+            rw [← hv, ← sq] at hs
+            rw [eq_inv_of_mul_eq_one_left hs]
+            exact inv_mem (pow_mem (Subgroup.mem_zpowers _) _)
+          rw [← neg_sq v]
+          exact ih (p - a) (by omega) (-v)
+            (by rw [Units.val_neg, hv, Nat.cast_sub hap.le, ZMod.natCast_self, zero_sub]) (by omega)
+      rintro _ ⟨v, rfl⟩
+      exact main _ v (ZMod.natCast_zmod_val _).symm (ZMod.val_lt _)
+    · intro h x hx hx2
+      have hx0 : (x : ZMod p) ≠ 0 := fun h => by
+        rw [ZMod.natCast_eq_zero_iff] at h
+        have := Nat.le_of_dvd hx.pos h
+        omega
+      obtain ⟨s, hs⟩ := mem_powers_iff_mem_zpowers.2 (inv_mem (h ⟨Units.mk0 _ hx0, rfl⟩))
+      exact ⟨s, (sq (Units.mk0 _ hx0) s).1 (mul_eq_one_iff_inv_eq.2 hs.symm)⟩
+  rw [key, A135303, hA, hp', Nat.totient_prime hp, ← Nat.div_div_eq_div_mul, ← Nat.card_zpowers]
+  have hcard : Nat.card (powMonoidHom 2 : (ZMod p)ˣ →* _).range = (p - 1) / 2 := by
+    rw [IsCyclic.card_powMonoidHom_range, Nat.card_eq_fintype_card, ZMod.card_units,
+      Nat.gcd_eq_right (by omega : 2 ∣ p - 1)]
+  rw [← hcard]
   constructor
   · intro h
-    obtain ⟨c, hc⟩ := hdvd
-    have hlt : p - 1 < 2 * (2 * q) := by
-      have h1 : (p - 1) / (2 * q) < 2 := by omega
-      rw [Nat.div_lt_iff_lt_mul (by omega)] at h1
-      exact h1
-    have hpc : p - 1 = 2 * (q * c) := by obtain ⟨d, hd⟩ := hodd; omega
-    have hc2 : c < 2 := by
-      by_contra hge
-      rw [Nat.not_lt] at hge
-      have h2 : q * 2 ≤ q * c := Nat.mul_le_mul_left q hge
-      omega
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      rw [Nat.mul_zero] at hc
-      omega
-    have hc1 : c = 1 := by omega
-    subst hc1
-    exact OMA.RR_of_card p q hodd hq0 hMq hdiv (by omega)
-  · intro hR
-    have hge := OMA.card_le_of_RR p q hq0 hMq hR
-    have h1 : p - 1 = 2 * q := by omega
-    rw [h1]
-    exact Nat.div_self (by omega)
+    exact (Subgroup.eq_of_le_of_card_ge hle (Nat.eq_of_dvd_of_div_eq_one (Subgroup.card_dvd_of_le hle) h).ge).ge
+  · intro h
+    rw [le_antisymm hle h]
+    exact Nat.div_self Nat.card_pos
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a216371.main := by
   intro b hb hb3
@@ -489,8 +282,10 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a216371.main := by
   constructor
   · rintro ⟨hp, -, h⟩
     have : Fact b.Prime := ⟨hp⟩
-    exact OMA.QQ_of_RR b ((OMA.lhs_iff b hb).1 h)
+    exact (OMA.lhs_iff b hb).1 h
   · intro hQ
     have hp := OMA.prime_of_QQ b hb hb3 hQ
     have : Fact b.Prime := ⟨hp⟩
-    exact ⟨hp, hb, (OMA.lhs_iff b hb).2 (OMA.RR_of_QQ b hb hQ)⟩
+    exact ⟨hp, hb, (OMA.lhs_iff b hb).2 hQ⟩
+
+end
