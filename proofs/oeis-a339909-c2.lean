@@ -1,42 +1,35 @@
 import OMAStatements.S_oeis_a339909_c2
-import Mathlib.Init
+import Mathlib
 
-open OMA.S_oeis_a339909_c2
+/-!
+A chain has length strictly below its positive product. Take the greatest
+possible length for each product and prepend the multiplier.
+-/
 
-private theorem chainBound (k m : Nat) (h : chain k m) : k < m := by
-  induction k generalizing m with
-  | zero => exact h
-  | succ k ih =>
-    obtain ⟨a,b,ha,rfl,hb⟩ := h
-    have h₁ := ih b hb
-    have h₂ := Nat.mul_le_mul_right b (show 2 ≤ a by omega)
-    omega
-
-private theorem best (P : Nat → Prop) (h : P 0) (t : Nat) :
-    ∃ r : Nat, P r ∧ ∀ i, i ≤ t → P i → i ≤ r := by
-  induction t with
-  | zero => exact ⟨0,h,fun _ hi _ => hi⟩
-  | succ t ih =>
-    by_cases hs : P (t+1)
-    · exact ⟨t+1,hs,fun _ hi _ => hi⟩
-    obtain ⟨r,hr,hh⟩ := ih
-    refine ⟨r,hr,?_⟩
-    intro i hi hP
-    have hne : i ≠ t+1 := fun he => hs (he ▸ hP)
-    exact hh i (by omega) hP
-
-private theorem existsOmega (m : Nat) (hm : 0 < m) : ∃ k, bigOmega m k := by
-  obtain ⟨k,hk,h⟩ := best (fun i => chain i m) hm m
-  exact ⟨k,hk,fun i hi => h i (Nat.le_of_lt (chainBound i m hi)) hi⟩
-
+open OMA.S_oeis_a339909_c2 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a339909_c2.main := by
-  intro n y hn hy h
-  have hφ : 0 < phi n := by
-    by_cases hz : phi n = 0
-    · rw [hz,Nat.mul_zero] at h
-      omega
-    · omega
-  obtain ⟨r,hr⟩ := existsOmega (phi n) hφ
-  obtain ⟨s,hs⟩ := existsOmega (n-1) (by omega)
-  have hc : chain (r+1) (n-1) := ⟨y,phi n,hy,h.symm,hr.1⟩
-  exact ⟨r,s,hr,hs,hs.2 _ hc⟩
+  intro n y hn hy he
+  have bound : ∀ r m, chain r m → r < m := by
+    intro r
+    induction r with
+    | zero => intro m h; exact h
+    | succ r ih =>
+      intro m h
+      obtain ⟨a, b, ha, rfl, hb⟩ := h
+      have := ih b hb
+      nlinarith
+  have existsMax : ∀ m, 0 < m → ∃ r, bigOmega m r := by
+    intro m hm
+    classical
+    have hz : chain 0 m := hm
+    refine ⟨Nat.findGreatest (fun r => chain r m) m, ?_, ?_⟩
+    · exact Nat.findGreatest_spec (P := fun r => chain r m) (Nat.zero_le m) hz
+    · intro k hk
+      exact Nat.le_findGreatest (bound k m hk).le hk
+  have hp : 0 < phi n := by
+    by_contra! h
+    rw [show phi n = 0 by omega, mul_zero] at he
+    omega
+  obtain ⟨r, hr⟩ := existsMax _ hp
+  obtain ⟨s, hs⟩ := existsMax (n-1) (by omega)
+  exact ⟨r, s, hr, hs, hs.2 (r+1) ⟨y, phi n, hy, he.symm, hr.1⟩⟩

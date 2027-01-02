@@ -1,134 +1,94 @@
 import FormalConjectures.ErdosProblems.«554»
 
-section
-open SimpleGraph Finset
+-- Credit: @Asad-Iqbal407, proof written by Claude Opus 5.6 (first solve: @senamakel)
+-- Shortens the accepted proof: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/Erdos554.erdos_554.variants.upper_bound.lean
+
+/-!
+Shorter proof of the upper bound `2 * n * (k + 2)!` of Erdős and Graham [ErGr75] for odd cycles.
+
+As in the accepted proof: without a monochromatic cycle of length `2 * n + 1`, every nonempty set of neighbours of a
+vertex in one colour has a vertex with few neighbours of this colour inside the set, as otherwise a path in the set closes
+to such a cycle (`P`). So this colour has few edges there (`Q`), and one goes to the neighbours in one of the remaining
+colours, by induction on their number (`R`).
+-/
+
+open Finset SimpleGraph Nat
 open scoped Classical
 
-variable {V W : Type*} [Fintype V]
+theorem P {V} [Fintype V] (G : SimpleGraph V) {m} (f : ¬cycleGraph (2 * (m + 1) + 1) ⊑ G) v (X : Finset V) (h : ∀ x ∈ X, G.Adj v x) (n : X.Nonempty) : ∃ x ∈ X, #{y ∈ X | G.Adj x y} ≤ 2 * m := by
+  by_contra! d
+  have k l (hl : l ≤ 2 * m + 1) : ∃ u ∈ X, ∃ p : G.Walk u v, p.IsPath ∧ p.length = l + 1 := by
+    induction l with
+    | zero =>
+      have ⟨x, hx⟩ := n
+      exact ⟨x, hx, (h x hx).symm.toWalk, by simp [(h x hx).ne'], rfl⟩
+    | succ l i =>
+      obtain ⟨u, hu, p, a, b⟩ := i (by omega)
+      have ⟨x, hx, hp⟩ : ∃ x ∈ ({y ∈ X | G.Adj u y} : Finset V), x ∉ p.support := by
+        by_contra! e
+        have j := card_le_card (by simp [insert_subset_iff, subset_iff] at *; exact e : insert u (insert v {y ∈ X | G.Adj u y}) ⊆ p.support.toFinset)
+        rw [card_insert_of_notMem (by simp [(h u hu).ne']), card_insert_of_notMem (by simpa using fun q => (G.irrefl (h v q)).elim)] at j
+        have := p.support.toFinset_card_le
+        have := d u hu
+        simp [b] at *
+        omega
+      simp at hx
+      exact ⟨x, hx.1, .cons hx.2.symm p, a.cons hp, by simp [b]⟩
+  obtain ⟨u, hu, p, a, b⟩ := k _ le_rfl
+  refine f ((cycleGraph_isContained_iff (by omega)).2 ⟨v, .cons (h u hu) p, (Walk.cons_isCycle_iff ..).2 ⟨a, fun e => ?_⟩, by simp [b]; omega⟩)
+  have := a.length_eq_one_of_mem_edges (Sym2.eq_swap ▸ e)
+  omega
 
-private lemma gp (G : SimpleGraph V) [DecidableRel G.Adj] (W : Finset V) (L : ℕ) (hdeg : ∀ w ∈ W, L ≤ #(W.filter (G.Adj w))) (w₀ : V) (hw₀ : w₀ ∈ W) :
-    ∀ m, m ≤ L → ∃ u w : V, ∃ p : G.Walk u w, p.IsPath ∧ p.length = m ∧ ∀ x ∈ p.support, x ∈ W
-  | 0, _ => ⟨w₀, w₀, .nil, .nil, rfl, by simp [hw₀]⟩
-  | m + 1, hm => by
-    obtain ⟨u, w, p, hp, hlen, hsup⟩ := gp G W L hdeg w₀ hw₀ m (by omega)
-    obtain ⟨x, hx, hxp⟩ : ∃ x ∈ W.filter (G.Adj u), x ∉ p.support := by
-      by_contra! hcon
-      have h1 := card_le_card (show W.filter (G.Adj u) ⊆ p.support.toFinset.erase u from fun x hx => mem_erase.2 ⟨fun h => G.irrefl (h ▸ (mem_filter.1 hx).2), List.mem_toFinset.2 (hcon x hx)⟩)
-      have h2 := List.toFinset_card_le p.support
-      rw [card_erase_of_mem (by simp)] at h1; rw [Walk.length_support] at h2; have := hdeg u (hsup u p.start_mem_support); omega
-    have hadj : G.Adj x u := (mem_filter.1 hx).2.symm
-    refine ⟨x, w, .cons hadj p, (Walk.cons_isPath_iff hadj p).2 ⟨hp, hxp⟩, by simp [hlen], fun y hy => ?_⟩
-    rcases List.mem_cons.1 (Walk.support_cons _ _ ▸ hy) with rfl | hy; exact (mem_filter.1 hx).1; exact hsup y hy
+theorem Q {V} [Fintype V] (G : SimpleGraph V) q (U : Finset V) (d : ∀ X ⊆ U, X.Nonempty → ∃ x ∈ X, #{y ∈ X | G.Adj x y} ≤ q) : ∑ x ∈ U, #{y ∈ U | G.Adj x y} ≤ 2 * q * #U := by
+  induction U using Finset.strongInduction with | H U i =>
+  obtain rfl | n := U.eq_empty_or_nonempty
+  · simp
+  obtain ⟨x, hx, e⟩ := d U subset_rfl n
+  obtain ⟨T, t, rfl⟩ : ∃ T, x ∉ T ∧ insert x T = U := ⟨U.erase x, by simp, insert_erase hx⟩
+  have := i T (ssubset_insert t) fun X h => d X (h.trans (subset_insert ..))
+  simp only [card_filter, sum_insert t, G.irrefl, if_false, zero_add, sum_add_distrib, G.adj_comm _ x, card_insert_of_notMem t] at *
+  linarith
 
-private def dg (P : W → W → Prop) [DecidableRel P] (X : Finset W) (x : W) : ℕ := #(X.filter (P x))
-private def oc (P : W → W → Prop) [DecidableRel P] (X : Finset W) : ℕ := ∑ x ∈ X, dg P X x
+theorem R {V K} [Fintype V] [Nonempty V] (G : Fin K → SimpleGraph V) m (f : ∀ c, ¬cycleGraph (2 * (m + 1) + 1) ⊑ G c) (g : ∀ x y, x ≠ y → ∃ c, (G c).Adj x y) a : ∀ (A : Finset (Fin K)) (U : Finset V), #A = a → (∀ c ∉ A, ∀ X ⊆ U, X.Nonempty → ∃ x ∈ X, #{y ∈ X | (G c).Adj x y} ≤ 2 * m) → #U + (1 + 4 * m * K) * (1 + (1 - a)) ≤ 3 * (1 + 4 * m * K) * a ! := by
+  induction a using Nat.strong_induction_on with | _ a i =>
+  intro A U h d
+  have ⟨v, s⟩ : ∃ v, #U ≤ 1 + 4 * m * K + ∑ c ∈ A, #{y ∈ U | (G c).Adj v y} := by
+    obtain rfl | n := U.eq_empty_or_nonempty
+    · exact ⟨Classical.arbitrary V, by simp⟩
+    have ⟨v, _, l⟩ := exists_le_of_sum_le n (f := fun x => ∑ c ∈ Aᶜ, #{y ∈ U | (G c).Adj x y}) (g := fun _ => 4 * m * K) (by
+      rw [sum_comm]
+      refine (sum_le_sum fun c hc => Q _ _ _ (d c (mem_compl.1 hc))).trans ?_
+      simp [card_compl]
+      linarith [Nat.mul_le_mul_right (4 * m * #U) (Nat.sub_le K #A)])
+    have := card_le_card (fun y hy => by
+      simp only [mem_insert, mem_biUnion, mem_filter, mem_univ, true_and, hy]
+      exact or_iff_not_imp_left.2 fun e => g v y (Ne.symm e) : U ⊆ insert v (univ.biUnion fun c => {y ∈ U | (G c).Adj v y}))
+    have := this.trans (card_insert_le ..)
+    have := card_biUnion_le (s := univ) (t := fun c => ({y ∈ U | (G c).Adj v y} : Finset V))
+    rw [← sum_add_sum_compl A] at this
+    exact ⟨v, by omega⟩
+  obtain _ | a := a
+  · simp_all
+    linarith
+  have := sum_le_sum (s := A) fun c hc => i a (by omega) (A.erase c) {y ∈ U | (G c).Adj v y} (by simp [hc, h]) fun e he X hX n => by
+    by_cases q : e = c
+    · exact q ▸ P _ (f c) v X (fun x hx => (mem_filter.1 (hX hx)).2) n
+    · exact d e (by simp_all) X (hX.trans (filter_subset ..)) n
+  have : 2 * (1 + 4 * m * K) ≤ (a + 1) * ((1 + 4 * m * K) * (1 + (1 - a))) := by
+    obtain _ | a := a <;> simp <;> nlinarith
+  simp [sum_add_distrib, h, factorial_succ] at *
+  linarith
 
-private lemma olo (P Q R : W → W → Prop) [DecidableRel P] [DecidableRel Q] [DecidableRel R] (h : ∀ x y, R x y → P x y ∨ Q x y) (X : Finset W) : oc R X ≤ oc P X + oc Q X := by
-  unfold oc; rw [← sum_add_distrib]
-  refine sum_le_sum fun x _ => (card_le_card fun y hy => ?_).trans (card_union_le _ _)
-  obtain ⟨hyX, hR⟩ := mem_filter.1 hy
-  exact (h x y hR).elim (fun h1 => mem_union_left _ (mem_filter.2 ⟨hyX, h1⟩)) (fun h1 => mem_union_right _ (mem_filter.2 ⟨hyX, h1⟩))
-
-private lemma sol (P : W → W → Prop) [DecidableRel P] (hsymm : ∀ x y, P x y → P y x) (S : Finset W) (q : ℕ) (hlow : ∀ X ⊆ S, X.Nonempty → ∃ x ∈ X, dg P X x ≤ q) :
-    ∀ X ⊆ S, oc P X ≤ 2 * q * #X := fun X => by
-  induction X using Finset.strongInduction with | H X ih =>
-    intro hXS; rcases X.eq_empty_or_nonempty with rfl | hne
-    · simp [oc]
-    obtain ⟨x, hx, hdx⟩ := hlow X hXS hne
-    have her : oc P X ≤ oc P (X.erase x) + 2 * dg P X x := by
-      unfold oc; rw [← add_sum_erase X _ hx]
-      have h1 y (_ : y ∈ X.erase x) : dg P X y ≤ dg P (X.erase x) y + (if P y x then 1 else 0) :=
-        (card_le_card (t := (X.erase x).filter (P y) ∪ ({x} : Finset W).filter (P y)) fun z hz => by
-          obtain ⟨hzX, hP⟩ := mem_filter.1 hz
-          exact if hzx : z = x then mem_union_right _ (mem_filter.2 ⟨mem_singleton.2 hzx, hP⟩) else mem_union_left _ (mem_filter.2 ⟨mem_erase.2 ⟨hzx, hzX⟩, hP⟩)).trans
-          ((card_union_le _ _).trans_eq (by rw [filter_singleton]; split_ifs <;> simp [dg]))
-      have h2 : ∑ y ∈ X.erase x, (if P y x then 1 else 0) ≤ dg P X x := by
-        rw [← card_filter]; exact card_le_card fun y hy => mem_filter.2 ⟨(mem_erase.1 (mem_filter.1 hy).1).2, hsymm _ _ (mem_filter.1 hy).2⟩
-      have h3 := sum_le_sum h1; rw [sum_add_distrib] at h3; omega
-    have h2 := ih (X.erase x) (erase_ssubset hx) ((erase_subset _ _).trans hXS); have h3 := card_erase_add_one hx; nlinarith
-
-private def bnd (q : ℕ) : ℕ → ℕ → ℕ
-  | s, 0 => 2 * s + 1
-  | s, k + 1 => 1 + 2 * s + (k + 1) * bnd q (s + q) k
-
-private lemma mc (n : ℕ) (hn : 1 ≤ n) {K : ℕ} (C : TopEdgeLabeling V (Fin K)) (hfree : ∀ c, ¬ cycleGraph (2 * n + 1) ⊑ C.labelGraph c) :
-    ∀ k (A : Finset (Fin K)), #A = k → ∀ s (U : Finset V), (∀ X ⊆ U, oc (fun x y => x ≠ y ∧ ∀ c ∈ A, ¬ (C.labelGraph c).Adj x y) X ≤ 2 * s * #X) → #U ≤ bnd (2 * n - 2) s k
-  | 0, A, hA, s, U, hU => by
-    obtain rfl : A = ∅ := card_eq_zero.1 hA; have h := hU U le_rfl
-    have hoc : oc (fun x y => x ≠ y ∧ ∀ c ∈ (∅ : Finset (Fin K)), ¬ (C.labelGraph c).Adj x y) U = #U * (#U - 1) := by
-      unfold oc dg; rw [sum_congr rfl (g := fun _ => #U - 1) fun x hx => by simp [filter_ne, card_erase_of_mem hx]]; simp
-    rw [hoc] at h; simp only [bnd]
-    rcases Nat.eq_zero_or_pos #U with h0 | h0
-    · omega
-    · by_contra hc
-      have : 2 * s + 1 ≤ #U - 1 := by omega
-      nlinarith
-  | k + 1, A, hA, s, U, hU => by
-    rcases U.eq_empty_or_nonempty with rfl | hne
-    · simp
-    let G c := C.labelGraph c
-    obtain ⟨v, hvU, hv⟩ : ∃ x ∈ U, dg (fun x y => x ≠ y ∧ ∀ c ∈ A, ¬ (G c).Adj x y) U x ≤ 2 * s :=
-      exists_le_of_sum_le hne (by have h := hU U le_rfl; unfold oc at h; rw [sum_const, smul_eq_mul]; linarith)
-    have hS c (hc : c ∈ A) : #(U.filter ((G c).Adj v)) ≤ bnd (2 * n - 2) (s + (2 * n - 2)) k := by
-      set S := U.filter ((G c).Adj v)
-      have hlow X (hXS : X ⊆ S) : X.Nonempty → ∃ x ∈ X, dg (G c).Adj X x ≤ 2 * n - 2 := fun ⟨w₀, hw₀⟩ => by
-        by_contra! hcon
-        obtain ⟨u, w, p, hp, hlen, hsup⟩ := gp (G c) X (2 * n - 1) (fun w hw => by have := hcon w hw; unfold dg at this; omega) w₀ hw₀ (2 * n - 1) le_rfl
-        have hvS y (hy : y ∈ X) : (G c).Adj v y := (mem_filter.1 (hXS hy)).2
-        have hv' : v ∉ p.support := fun hvp => (G c).irrefl (hvS v (hsup v hvp))
-        refine hfree c ((cycleGraph_isContained_iff (by omega)).2 ⟨v, .cons (hvS u (hsup u p.start_mem_support)) (p.concat (hvS w (hsup w p.end_mem_support)).symm), ?_, by simp [Walk.length_concat, hlen]; omega⟩)
-        rw [Walk.cons_isCycle_iff]; refine ⟨hp.concat hv' _, fun hmem => ?_⟩
-        rw [Walk.edges_concat] at hmem; simp only [List.concat_eq_append, List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with h | h
-        · exact hv' (p.fst_mem_support_of_mem_edges h)
-        · rcases Sym2.eq_iff.1 h with ⟨h1, -⟩ | ⟨-, rfl⟩
-          · exact hv' (h1 ▸ p.end_mem_support)
-          · have := Walk.nil_iff_length_eq.1 (Walk.isPath_iff_nil.1 hp); omega
-      have hsp := sol (G c).Adj (fun _ _ h => h.symm) S (2 * n - 2) hlow
-      refine mc n hn C hfree k (A.erase c) (by rw [card_erase_of_mem hc, hA]; rfl) (s + (2 * n - 2)) S fun X hXS => ?_
-      have h1 := olo (fun x y => x ≠ y ∧ ∀ c ∈ A, ¬ (G c).Adj x y) (G c).Adj (fun x y => x ≠ y ∧ ∀ c' ∈ A.erase c, ¬ (G c').Adj x y)
-        (fun x y ⟨hxy, hno⟩ => if hc' : (G c).Adj x y then .inr hc' else .inl ⟨hxy, fun c' hc'A => if e : c' = c then e ▸ hc' else hno c' (mem_erase.2 ⟨e, hc'A⟩)⟩) X
-      have h2 := hU X (hXS.trans (filter_subset _ _)); have h3 := hsp X hXS; nlinarith
-    have hcov : U ⊆ insert v (U.filter (fun u => v ≠ u ∧ ∀ c ∈ A, ¬ (G c).Adj v u) ∪ A.biUnion fun c => U.filter ((G c).Adj v)) := fun u hu => by
-      by_cases huv : u = v
-      · subst huv; exact mem_insert_self u _
-      refine mem_insert_of_mem ?_
-      by_cases hall : ∀ c ∈ A, ¬ (G c).Adj v u
-      · exact mem_union_left _ (mem_filter.2 ⟨hu, Ne.symm huv, hall⟩)
-      · push Not at hall; obtain ⟨c, hcA, hadj⟩ := hall; exact mem_union_right _ (mem_biUnion.2 ⟨c, hcA, mem_filter.2 ⟨hu, hadj⟩⟩)
-    have hc1 := card_le_card hcov
-    have hc2 := card_insert_le v (U.filter (fun u => v ≠ u ∧ ∀ c ∈ A, ¬ (G c).Adj v u) ∪ A.biUnion fun c => U.filter ((G c).Adj v))
-    have hc3 := card_union_le (U.filter (fun u => v ≠ u ∧ ∀ c ∈ A, ¬ (G c).Adj v u)) (A.biUnion fun c => U.filter ((G c).Adj v))
-    have hc4 := card_biUnion_le (s := A) (t := fun c => U.filter ((G c).Adj v))
-    have hc5 : ∑ c ∈ A, #(U.filter ((G c).Adj v)) ≤ (k + 1) * bnd (2 * n - 2) (s + (2 * n - 2)) k := by simpa [hA] using sum_le_sum hS
-    unfold dg at hv; dsimp only at hv; simp only [bnd]; omega
-
-theorem OMA.solution : type_of% @Erdos554.erdos_554.variants.upper_bound := fun n hn k hk => Nat.sInf_le fun C => by_contra fun hcon => by
-  push Not at hcon
-  have h := mc n hn C (fun c ⟨f⟩ => (hcon c).false f) k univ (by simp) 0 univ fun X _ => by
-    unfold oc dg
-    rw [sum_eq_zero fun x _ => card_eq_zero.2 (by simp only [filter_eq_empty_iff]; exact fun y _ ⟨hxy, hno⟩ => hno (C.get x y hxy) (mem_univ _) ((TopEdgeLabeling.labelGraph_adj x y).2 ⟨hxy, rfl⟩))]
-    exact Nat.zero_le _
-  rw [card_univ, Fintype.card_fin] at h
-  have hbnd : ∀ j s, bnd (2 * n - 2) s j + (2 * (s + j * (2 * n - 2)) + 1) ≤ 3 * (2 * (s + j * (2 * n - 2)) + 1) * j.factorial := fun j => by
-    induction j with
-    | zero => intro s; simp [bnd]; omega
-    | succ j ih =>
-      intro s; have h1 := ih (s + (2 * n - 2))
-      rw [show s + (2 * n - 2) + j * (2 * n - 2) = s + (j + 1) * (2 * n - 2) by ring] at h1
-      set M := 2 * (s + (j + 1) * (2 * n - 2)) + 1; have hs : 1 + 2 * s ≤ M := by dsimp [M]; nlinarith
-      simp only [bnd]; rw [Nat.factorial_succ]
-      rcases Nat.eq_zero_or_pos j with rfl | hj
-      · have hM : 2 * (s + (2 * n - 2)) + 1 = M := by dsimp [M]; ring
-        simp only [bnd, Nat.factorial_zero] at h1 ⊢; nlinarith
-      · have : 1 ≤ j.factorial := Nat.one_le_iff_ne_zero.2 (Nat.factorial_ne_zero j); nlinarith
-  have h0 := hbnd k 0; simp only [zero_add] at h0
-  have hf : 1 ≤ k.factorial := Nat.one_le_iff_ne_zero.2 (Nat.factorial_ne_zero k)
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩; obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
-  have e2 : 2 * (m + 1) - 2 = 2 * m := by omega
-  rw [e2] at h0 h
-  have key : 3 * (2 * ((j + 1) * (2 * m)) + 1) ≤ 2 * (m + 1) * ((j + 3) * (j + 2)) := by nlinarith [Nat.mul_le_mul_left m (Nat.le_mul_self j)]
-  rw [show (j + 1 + 2).factorial = (j + 3) * (j + 2) * (j + 1).factorial by rw [Nat.factorial_succ, Nat.factorial_succ]; ring] at h
-  have := Nat.mul_le_mul_right (j + 1).factorial key; nlinarith
-
-end
+theorem OMA.solution : type_of% @Erdos554.erdos_554.variants.upper_bound := by
+  intro n hn k hk
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hk
+  refine Nat.sInf_le fun C => ?_
+  by_contra! f
+  have : NeZero (2 * (m + 1) * (j + 1 + 2)!) := ⟨by positivity⟩
+  have a := (Nat.add_le_add_right (Finset.card_fin _).ge _).trans (R C.labelGraph m (fun i => not_nonempty_iff.2 (f i)) (fun x y h => ⟨C.get x y h, by simp [h]⟩) (j + 1) univ univ (by simp) (by simp))
+  have b : 3 * (1 + 4 * m * (j + 1)) ≤ 2 * (m + 1) * ((j + 3) * (j + 2)) := by nlinarith [Nat.mul_le_mul_left m (Nat.le_mul_self j)]
+  have b := Nat.mul_le_mul_right (j + 1)! b
+  have : 0 < (1 + 4 * m * (j + 1)) * (1 + (1 - (j + 1))) := by positivity
+  simp only [factorial_succ] at a b
+  linarith

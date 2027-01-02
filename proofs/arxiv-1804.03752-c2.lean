@@ -15,37 +15,36 @@ namespace OMA.P_arxiv_1804_03752_c2
 private lemma roots_charpoly_eq_sum_eigs {V : Type} [Fintype V] [DecidableEq V]
     {A : Matrix V V ℝ} (hA : A.IsHermitian) :
     A.charpoly.roots = Multiset.map hA.eigenvalues₀ Finset.univ.val := by
-  simpa [Function.comp_def] using hA.roots_charpoly_eq_eigenvalues₀
+  simpa using hA.roots_charpoly_eq_eigenvalues₀
+
+private lemma sum_sq_eigs_pred {V : Type} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (P : ℝ → Prop) [DecidablePred P] :
+    ((((G.adjMatrix ℝ).charpoly.roots).filter P).map fun r => r ^ 2).sum =
+      ∑ i : Fin (Fintype.card V),
+        if P ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i)
+        then ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i) ^ 2 else 0 := by
+  rw [roots_charpoly_eq_sum_eigs (G.isHermitian_adjMatrix ℝ), Multiset.filter_map, Multiset.map_map]
+  change (Multiset.map ((fun r => r ^ 2) ∘ (G.isHermitian_adjMatrix ℝ).eigenvalues₀)
+      (Finset.univ.filter fun i : Fin (Fintype.card V) =>
+        P ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i)).val).sum = _
+  rw [← Finset.sum_eq_multiset_sum, Finset.sum_filter]
+  rfl
 
 private lemma sPlus_eq_sum_eigs {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
     sPlus G =
       ∑ i : Fin (Fintype.card V),
         if 0 < (G.isHermitian_adjMatrix ℝ).eigenvalues₀ i
-        then ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i) ^ 2 else 0 := by
-  unfold sPlus
-  rw [roots_charpoly_eq_sum_eigs (G.isHermitian_adjMatrix ℝ), Multiset.filter_map,
-    Multiset.map_map]
-  change (Multiset.map ((fun r => r ^ 2) ∘ (G.isHermitian_adjMatrix ℝ).eigenvalues₀)
-      (Finset.univ.filter fun i : Fin (Fintype.card V) =>
-        0 < (G.isHermitian_adjMatrix ℝ).eigenvalues₀ i).val).sum = _
-  rw [← Finset.sum_eq_multiset_sum, Finset.sum_filter]
-  rfl
+        then ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i) ^ 2 else 0 :=
+  sum_sq_eigs_pred G (0 < ·)
 
 private lemma sMinus_eq_sum_eigs {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
     sMinus G =
       ∑ i : Fin (Fintype.card V),
         if (G.isHermitian_adjMatrix ℝ).eigenvalues₀ i < 0
-        then ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i) ^ 2 else 0 := by
-  unfold sMinus
-  rw [roots_charpoly_eq_sum_eigs (G.isHermitian_adjMatrix ℝ), Multiset.filter_map,
-    Multiset.map_map]
-  change (Multiset.map ((fun r => r ^ 2) ∘ (G.isHermitian_adjMatrix ℝ).eigenvalues₀)
-      (Finset.univ.filter fun i : Fin (Fintype.card V) =>
-        (G.isHermitian_adjMatrix ℝ).eigenvalues₀ i < 0).val).sum = _
-  rw [← Finset.sum_eq_multiset_sum, Finset.sum_filter]
-  rfl
+        then ((G.isHermitian_adjMatrix ℝ).eigenvalues₀ i) ^ 2 else 0 :=
+  sum_sq_eigs_pred G (· < 0)
 
 private lemma sPlus_nonneg {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] : 0 ≤ sPlus G := by
@@ -91,24 +90,8 @@ private lemma trace_pow_eq_sum_eigs {V : Type} [Fintype V] [DecidableEq V]
 private lemma adjMatrix_trace_sq_eq {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
     ((G.adjMatrix ℝ) ^ 2).trace = 2 * (G.edgeFinset.card : ℝ) := by
-  have h1 : ((G.adjMatrix ℝ) ^ 2).trace =
-      ∑ u : V, ∑ v : V, if G.Adj u v then (1 : ℝ) else 0 := by
-    rw [pow_two, Matrix.trace]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    simp only [Matrix.diag_apply, Matrix.mul_apply, SimpleGraph.adjMatrix_apply]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    by_cases h : G.Adj u v
-    · simp [h, h.symm]
-    · have : ¬ G.Adj v u := fun h' => h h'.symm
-      simp [h, this]
-  rw [h1]
-  have h2 : (∑ u : V, ∑ v : V, if G.Adj u v then (1 : ℝ) else 0) =
-      ∑ u : V, (G.degree u : ℝ) := by
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_boole]
-    exact Nat.cast_inj.mpr (congrArg Finset.card (by ext v; simp [SimpleGraph.mem_neighborFinset]))
-  rw [h2, ← Nat.cast_sum, G.sum_degrees_eq_twice_card_edges]
-  push_cast; ring
+  simp_rw [pow_two, Matrix.trace, Matrix.diag_apply, G.adjMatrix_mul_self_apply_self]
+  rw [← Nat.cast_sum, G.sum_degrees_eq_twice_card_edges]; push_cast; ring
 
 private lemma adjMatrix_trace_cube_eq {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
@@ -144,11 +127,6 @@ private lemma adjMatrix_trace_cube_eq {V : Type} [Fintype V] [DecidableEq V]
         simp [h1, h2, h3]
     rw [hlhs, Finset.sum_boole]
   rw [htr]
-  suffices hnat :
-      (Finset.univ.filter fun p : V × V × V =>
-          G.Adj p.1 p.2.1 ∧ G.Adj p.2.1 p.2.2 ∧ G.Adj p.2.2 p.1).card =
-      6 * (Finset.univ.filter fun T : Finset V => G.IsNClique 3 T).card by
-    rw [hnat]; push_cast; ring
   let tri := Finset.univ.filter fun T : Finset V => G.IsNClique 3 T
   let ord := Finset.univ.filter fun p : V × V × V =>
       G.Adj p.1 p.2.1 ∧ G.Adj p.2.1 p.2.2 ∧ G.Adj p.2.2 p.1
@@ -192,24 +170,15 @@ private lemma adjMatrix_trace_cube_eq {V : Type} [Fintype V] [DecidableEq V]
         have hy : y ∈ ({a, b, c} : Finset V) := hset ▸ by simp
         have hz : z ∈ ({a, b, c} : Finset V) := hset ▸ by simp
         simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy hz
-        have hxy' : x ≠ y := hxy.ne
-        have hyz' : y ≠ z := hyz.ne
-        have hxz' : x ≠ z := hzx.ne'
         rcases hx with rfl | rfl | rfl <;> rcases hy with rfl | rfl | rfl <;>
           rcases hz with rfl | rfl | rfl <;> simp_all
       · rintro (⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ |
-                ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩)
-        · exact ⟨⟨hab_a, hbc_a, hac_a.symm⟩, by ext w; simp⟩
-        · exact ⟨⟨hac_a, hbc_a.symm, hab_a.symm⟩, by ext w; simp; tauto⟩
-        · exact ⟨⟨hab_a.symm, hac_a, hbc_a.symm⟩, by ext w; simp; tauto⟩
-        · exact ⟨⟨hbc_a, hac_a.symm, hab_a⟩, by ext w; simp; tauto⟩
-        · exact ⟨⟨hac_a.symm, hab_a, hbc_a⟩, by ext w; simp; tauto⟩
-        · exact ⟨⟨hbc_a.symm, hab_a.symm, hac_a⟩, by ext w; simp; tauto⟩
-    rw [heq]
-    simp [s, hab, hac, hbc, hab.symm, hac.symm, hbc.symm]
-  have hpart := Finset.card_eq_sum_card_fiberwise hmaps
-  rw [show ord.card = ∑ T ∈ tri, (ord.filter fun p => f p = T).card from hpart]
-  rw [Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul, mul_comm]
+                ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩) <;>
+          simp [hab_a, hac_a, hbc_a, hab_a.symm, hac_a.symm, hbc_a.symm, Finset.ext_iff] <;> tauto
+    rw [heq]; simp [s, hab, hac, hbc]
+  rw [Finset.card_eq_sum_card_fiberwise hmaps, Finset.sum_congr rfl hfib, Finset.sum_const,
+    smul_eq_mul, mul_comm]
+  push_cast; ring
 
 private lemma trace_identities {V : Type} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
@@ -385,6 +354,19 @@ private lemma two_le_cliqueNum_of_edge {V : Type} [Fintype V]
       · exact hadj.symm
       · exact absurd rfl hxy
     exact h2.card_eq ▸ h2.isClique.card_le_cliqueNum
+
+private lemma card_adj_pairs {V : Type} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] :
+    ((Finset.univ : Finset (V × V)).filter fun e => G.Adj e.1 e.2).card =
+      2 * G.edgeFinset.card := by
+  rw [← G.sum_degrees_eq_twice_card_edges]
+  calc ((Finset.univ : Finset (V × V)).filter fun e => G.Adj e.1 e.2).card
+      = ∑ e ∈ (Finset.univ.filter fun e : V × V => G.Adj e.1 e.2), 1 := by simp
+    _ = ∑ u : V, ∑ v : V, if G.Adj u v then 1 else 0 := by
+        rw [Finset.sum_filter, Fintype.sum_prod_type]
+    _ = ∑ u : V, G.degree u := Finset.sum_congr rfl fun u _ => by
+        rw [Finset.sum_boole, Nat.cast_id]
+        exact congrArg Finset.card (by ext v; simp [SimpleGraph.mem_neighborFinset])
 
 /-! ### Section 2: Triangle-free graphs (§3.1, parent verbatim) -/
 
@@ -641,9 +623,6 @@ private lemma ando_lin_core {V : Type} [Fintype V] [DecidableEq V] {q : ℕ}
   have hB_sym : ∀ u v, B u v = B v u := fun u v => by
     simp only [B, Matrix.mul_apply, Matrix.transpose_apply]
     refine Finset.sum_congr rfl fun k _ => mul_comm _ _
-  have hC_sym : ∀ u v, C u v = C v u := fun u v => by
-    simp only [C, Matrix.mul_apply, Matrix.transpose_apply]
-    refine Finset.sum_congr rfl fun k _ => mul_comm _ _
   have hBC_eq_A : B - C = A := by
     ext u v
     rw [Matrix.sub_apply, hspec u v]
@@ -687,78 +666,65 @@ private lemma ando_lin_core {V : Type} [Fintype V] [DecidableEq V] {q : ℕ}
       · simp [ub.orthonormal.2 hkl]
     calc C * B = W * (Wᵀ * U) * Uᵀ := by simp only [B, C, Matrix.mul_assoc]
       _ = 0 := by rw [hWU, Matrix.mul_zero, Matrix.zero_mul]
+  have hgram : ∀ (M : Matrix V (Fin (Fintype.card V)) ℝ)
+      (σ : Fin (Fintype.card V) → ℝ),
+      (∀ v k, M v k = Real.sqrt (σ k) * (ub k) v) → (∀ k, 0 ≤ σ k) →
+      Mᵀ * M = Matrix.diagonal σ := by
+    intro M σ hM hσ
+    ext k l
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.diagonal_apply]
+    have hfactor : (∑ v : V, M v k * M v l) =
+        Real.sqrt (σ k) * Real.sqrt (σ l) * inner ℝ (ub k) (ub l) := by
+      simp_rw [hM]
+      rw [EuclideanSpace.inner_eq_star_dotProduct]
+      simp only [star_trivial, dotProduct, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun v _ => by ring
+    rw [hfactor]
+    by_cases hkl : k = l
+    · subst hkl; simp [ub.orthonormal.1 k, ← sq, Real.sq_sqrt (hσ k)]
+    · simp [ub.orthonormal.2 hkl, hkl]
+  have hfrob_of : ∀ (M : Matrix V (Fin (Fintype.card V)) ℝ)
+      (σ : Fin (Fintype.card V) → ℝ),
+      (∀ v k, M v k = Real.sqrt (σ k) * (ub k) v) → (∀ k, 0 ≤ σ k) →
+      ∑ u : V, ∑ v : V, ((M * Mᵀ) u v) ^ 2 = ∑ k, (σ k) ^ 2 := by
+    intro M σ hM hσ
+    have hsym : ∀ u v, (M * Mᵀ) u v = (M * Mᵀ) v u := fun u v => by
+      simp only [Matrix.mul_apply, Matrix.transpose_apply]
+      exact Finset.sum_congr rfl fun k _ => mul_comm _ _
+    have htr : ((M * Mᵀ) * (M * Mᵀ)).trace = ∑ u : V, ∑ v : V, ((M * Mᵀ) u v) ^ 2 := by
+      rw [Matrix.trace]
+      refine Finset.sum_congr rfl fun u _ => ?_
+      simp only [Matrix.diag_apply]
+      rw [Matrix.mul_apply]
+      refine Finset.sum_congr rfl fun v _ => ?_
+      rw [hsym v u]
+      ring
+    rw [← htr]
+    calc ((M * Mᵀ) * (M * Mᵀ)).trace = (M * (Mᵀ * M) * Mᵀ).trace := by
+          simp only [Matrix.mul_assoc]
+      _ = ((Mᵀ * M) * (Mᵀ * M)).trace := by
+          rw [Matrix.trace_mul_comm (M * (Mᵀ * M)) Mᵀ, ← Matrix.mul_assoc]
+      _ = ∑ k, (σ k) ^ 2 := by
+          rw [hgram M σ hM hσ, Matrix.diagonal_mul_diagonal, Matrix.trace_diagonal]
+          exact Finset.sum_congr rfl fun k _ => by ring
   have hfrob_B : ∑ u : V, ∑ v : V, (B u v) ^ 2 = sP := by
-    have hUU : Uᵀ * U = Matrix.diagonal (fun k => max (ev k) 0) := by
-      ext k l
-      simp only [Matrix.mul_apply, Matrix.transpose_apply, U, Matrix.of_apply,
-        Matrix.diagonal_apply]
-      have hfactor :
-          (∑ v : V, Real.sqrt (max (ev k) 0) * (ub k) v *
-            (Real.sqrt (max (ev l) 0) * (ub l) v)) =
-          Real.sqrt (max (ev k) 0) * Real.sqrt (max (ev l) 0) * inner ℝ (ub k) (ub l) := by
-        rw [EuclideanSpace.inner_eq_star_dotProduct]
-        simp only [star_trivial, dotProduct, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun v _ => by ring
-      rw [hfactor]
-      by_cases hkl : k = l
-      · subst hkl
-        simp [ub.orthonormal.1 k, ← sq, Real.sq_sqrt (le_max_right (ev k) 0)]
-      · simp [ub.orthonormal.2 hkl, hkl]
-    have htrB2 : (B * B).trace = ∑ u : V, ∑ v : V, (B u v) ^ 2 := by
-      rw [Matrix.trace]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      simp only [Matrix.diag_apply, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun v _ => by rw [hB_sym v u]; ring
-    rw [← htrB2]
-    calc (B * B).trace = (U * (Uᵀ * U) * Uᵀ).trace := by simp only [B, Matrix.mul_assoc]
-      _ = (Uᵀ * U * (Uᵀ * U)).trace := by
-          rw [Matrix.trace_mul_comm (U * (Uᵀ * U)) Uᵀ, ← Matrix.mul_assoc]
-      _ = ∑ k, (max (ev k) 0) ^ 2 := by
-          rw [hUU, Matrix.diagonal_mul_diagonal, Matrix.trace_diagonal]
-          refine Finset.sum_congr rfl fun k _ => by ring
-      _ = sP := by
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rcases le_total (ev k) 0 with h | h
-          · simp [max_eq_right h, not_lt.mpr h]
-          · rcases eq_or_lt_of_le h with heq | hlt
-            · rw [← heq]; simp
-            · simp [max_eq_left h, hlt]
+    have hU : ∀ v k, U v k = Real.sqrt (max (ev k) 0) * (ub k) v := fun _ _ => rfl
+    rw [show B = U * Uᵀ from rfl, hfrob_of U (fun k => max (ev k) 0) hU fun k => le_max_right _ _]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rcases le_total (ev k) 0 with h | h
+    · simp [max_eq_right h, not_lt.mpr h]
+    · rcases eq_or_lt_of_le h with heq | hlt
+      · rw [← heq]; simp
+      · simp [max_eq_left h, hlt]
   have hfrob_C : ∑ u : V, ∑ v : V, (C u v) ^ 2 = sN := by
-    have hWW : Wᵀ * W = Matrix.diagonal (fun k => max (-ev k) 0) := by
-      ext k l
-      simp only [Matrix.mul_apply, Matrix.transpose_apply, W, Matrix.of_apply,
-        Matrix.diagonal_apply]
-      have hfactor :
-          (∑ v : V, Real.sqrt (max (-ev k) 0) * (ub k) v *
-            (Real.sqrt (max (-ev l) 0) * (ub l) v)) =
-          Real.sqrt (max (-ev k) 0) * Real.sqrt (max (-ev l) 0) * inner ℝ (ub k) (ub l) := by
-        rw [EuclideanSpace.inner_eq_star_dotProduct]
-        simp only [star_trivial, dotProduct, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun v _ => by ring
-      rw [hfactor]
-      by_cases hkl : k = l
-      · subst hkl
-        simp [ub.orthonormal.1 k, ← sq, Real.sq_sqrt (le_max_right (-ev k) 0)]
-      · simp [ub.orthonormal.2 hkl, hkl]
-    have htrC2 : (C * C).trace = ∑ u : V, ∑ v : V, (C u v) ^ 2 := by
-      rw [Matrix.trace]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      simp only [Matrix.diag_apply, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun v _ => by rw [hC_sym v u]; ring
-    rw [← htrC2]
-    calc (C * C).trace = (W * (Wᵀ * W) * Wᵀ).trace := by simp only [C, Matrix.mul_assoc]
-      _ = (Wᵀ * W * (Wᵀ * W)).trace := by
-          rw [Matrix.trace_mul_comm (W * (Wᵀ * W)) Wᵀ, ← Matrix.mul_assoc]
-      _ = ∑ k, (max (-ev k) 0) ^ 2 := by
-          rw [hWW, Matrix.diagonal_mul_diagonal, Matrix.trace_diagonal]
-          refine Finset.sum_congr rfl fun k _ => by ring
-      _ = sN := by
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rcases le_total (ev k) 0 with h | h
-          · rcases eq_or_lt_of_le h with heq | hlt
-            · rw [heq]; simp
-            · simp [max_eq_left (by linarith : 0 ≤ -ev k), hlt]
-          · simp [max_eq_right (by linarith : -ev k ≤ 0), not_lt.mpr h]
+    have hW : ∀ v k, W v k = Real.sqrt (max (-ev k) 0) * (ub k) v := fun _ _ => rfl
+    rw [show C = W * Wᵀ from rfl, hfrob_of W (fun k => max (-ev k) 0) hW fun k => le_max_right _ _]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rcases le_total (ev k) 0 with h | h
+    · rcases eq_or_lt_of_le h with heq | hlt
+      · rw [heq]; simp
+      · simp [max_eq_left (by linarith : 0 ≤ -ev k), hlt]
+    · simp [max_eq_right (by linarith : -ev k ≤ 0), not_lt.mpr h]
   let grp : Fin q → Finset V := fun i => Finset.univ.filter fun u => col u = i
   let blockB : Fin q → Fin q → ℝ := fun i j => ∑ u ∈ grp i, ∑ v ∈ grp j, (B u v) ^ 2
   let blockC : Fin q → Fin q → ℝ := fun i j => ∑ u ∈ grp i, ∑ v ∈ grp j, (C u v) ^ 2
@@ -810,22 +776,8 @@ private lemma ando_lin_core {V : Type} [Fintype V] [DecidableEq V] {q : ℕ}
             rw [Finset.mul_sum]
             exact Finset.sum_congr rfl fun l _ => by ring
       _ = ∑ k, ∑ l, (∑ u ∈ grp i, U u k * U u l) * (∑ v ∈ grp j, U v k * U v l) := by
-          have h1 : ∀ u v : V,
-              (∑ k, ∑ l, (U u k * U u l) * (U v k * U v l)) =
-              ∑ k, ∑ l, (U u k * U u l) * (U v k * U v l) := fun _ _ => rfl
-          calc ∑ u ∈ grp i, ∑ v ∈ grp j, ∑ k, ∑ l, (U u k * U u l) * (U v k * U v l)
-              = ∑ u ∈ grp i, ∑ k, ∑ v ∈ grp j, ∑ l, (U u k * U u l) * (U v k * U v l) :=
-                Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-            _ = ∑ k, ∑ u ∈ grp i, ∑ v ∈ grp j, ∑ l, (U u k * U u l) * (U v k * U v l) :=
-                Finset.sum_comm
-            _ = ∑ k, ∑ u ∈ grp i, ∑ l, ∑ v ∈ grp j, (U u k * U u l) * (U v k * U v l) :=
-                Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-            _ = ∑ k, ∑ l, ∑ u ∈ grp i, ∑ v ∈ grp j, (U u k * U u l) * (U v k * U v l) :=
-                Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-            _ = ∑ k, ∑ l, (∑ u ∈ grp i, U u k * U u l) * (∑ v ∈ grp j, U v k * U v l) :=
-                Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
-                  rw [Finset.sum_mul]
-                  exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
+          simp_rw [Finset.sum_comm (s := grp i), Finset.sum_comm (s := grp j),
+            Finset.sum_mul, Finset.mul_sum]
   have hclaim1 : ∀ i j : Fin q, blockB i j ≤ Real.sqrt (d i) * Real.sqrt (d j) := by
     intro i j
     let Gi : Fin (Fintype.card V) → Fin (Fintype.card V) → ℝ :=
@@ -884,35 +836,17 @@ private lemma ando_lin_core {V : Type} [Fintype V] [DecidableEq V] {q : ℕ}
     have hdi_eq : d i = -(∑ j ∈ Finset.univ.erase i, ∑ u ∈ grp i, ∑ v ∈ grp j, C u v * B u v) := by
       linarith
     let offSet : Finset (Fin q × V × V) :=
-      (Finset.univ.erase i).biUnion fun j =>
-        (grp i).biUnion fun u =>
-          (grp j).image fun v => (j, u, v)
+      Finset.univ.filter fun p => p.1 ≠ i ∧ col p.2.1 = i ∧ col p.2.2 = p.1
     have hoff_sum : ∀ (g : V → V → ℝ),
         ∑ p ∈ offSet, g p.2.1 p.2.2 =
           ∑ j ∈ Finset.univ.erase i, ∑ u ∈ grp i, ∑ v ∈ grp j, g u v := fun g => by
-      dsimp [offSet]
-      rw [Finset.sum_biUnion]
-      · refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.sum_biUnion]
-        · refine Finset.sum_congr rfl fun u _ => ?_
-          rw [Finset.sum_image]
-          intro v1 _ v2 _ h; exact (Prod.mk.inj (Prod.mk.inj h).2).2
-        · intro u1 _ u2 _ hne
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro p hp1 hp2
-          simp only [Finset.mem_image] at hp1 hp2
-          rcases hp1 with ⟨v1, _, rfl⟩
-          rcases hp2 with ⟨v2, _, heq⟩
-          exact hne (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
-      · intro j1 _ j2 _ hne
-        dsimp only [Function.onFun]
-        rw [Finset.disjoint_left]
-        intro p hp1 hp2
-        simp only [Finset.mem_biUnion, Finset.mem_image] at hp1 hp2
-        rcases hp1 with ⟨u1, _, v1, _, rfl⟩
-        rcases hp2 with ⟨u2, _, v2, _, heq⟩
-        exact hne (Prod.mk.inj heq).1.symm
+      simp only [offSet, Finset.sum_filter, Fintype.sum_prod_type]
+      rw [← Finset.sum_erase (s := Finset.univ) (a := i) (by simp)]
+      refine Finset.sum_congr rfl fun j hj => ?_
+      have hji : j ≠ i := Finset.ne_of_mem_erase hj
+      simp [hji, grp, Finset.sum_filter]
+      refine Finset.sum_congr rfl fun u _ => ?_
+      by_cases hu : col u = i <;> simp [hu]
     have hcs := Finset.sum_mul_sq_le_sq_mul_sq offSet
       (fun p => C p.2.1 p.2.2) (fun p => B p.2.1 p.2.2)
     have hsumC_off : ∑ j ∈ Finset.univ.erase i, blockC i j = c i - d i := by
@@ -1094,16 +1028,7 @@ private lemma wu_elphick_stanley (V : Type) [Fintype V] [DecidableEq V]
       rw [this, Finset.offDiag_card, Finset.card_fin]
       exact (Nat.mul_sub_left_distrib q q 1).symm ▸ by ring_nf
     let dirEdges := (Finset.univ : Finset (V × V)).filter fun e => G.Adj e.1 e.2
-    have hcard_dir : dirEdges.card = 2 * G.edgeFinset.card := by
-      have h1 : dirEdges.card = ∑ u : V, G.degree u := by
-        calc dirEdges.card
-            = ∑ e ∈ dirEdges, 1 := by simp
-          _ = ∑ u : V, ∑ v : V, if G.Adj u v then 1 else 0 := by
-              rw [Finset.sum_filter, Fintype.sum_prod_type]
-          _ = ∑ u : V, G.degree u := Finset.sum_congr rfl fun u _ => by
-              rw [Finset.sum_boole, Nat.cast_id]
-              exact congrArg Finset.card (by ext v; simp [SimpleGraph.mem_neighborFinset])
-      rw [h1, G.sum_degrees_eq_twice_card_edges]
+    have hcard_dir : dirEdges.card = 2 * G.edgeFinset.card := card_adj_pairs G
     let emb : Fin q × Fin q → V × V := fun p =>
       if h : p.1 ≠ p.2 then
         let u := (hpair_edge p.1 p.2 h).choose
@@ -1318,35 +1243,16 @@ private lemma charpoly_roots_of_three_orth_eigenspaces {V : Type} [Fintype V] [D
     · simp [hij, Ne.symm hij]
   have hcp : A.charpoly = (Matrix.diagonal (μ ∘ e.symm)).charpoly := by
     rw [← hmat, LinearMap.charpoly_toMatrix, Matrix.charpoly_toLin']
-  have hmap_e : Multiset.map e.symm (Finset.univ : Finset V).val = (Finset.univ : Finset ι).val := by
-    change Multiset.map (⟨e.symm, e.symm.injective⟩ : V ↪ ι) (Finset.univ : Finset V).val =
-      (Finset.univ : Finset ι).val
-    rw [← Finset.map_val]
-    congr 1; ext j
-    simp only [Finset.mem_map, Finset.mem_univ, true_and, Function.Embedding.coeFn_mk, iff_true]
-    exact ⟨e j, e.symm_apply_apply j⟩
   rw [hcp, Matrix.charpoly_diagonal, Polynomial.roots_prod]
   · simp only [Polynomial.roots_X_sub_C]
-    have hbind_map : ∀ {α β : Type} (s : Multiset α) (f : α → β),
-        s.bind (fun a => {f a}) = s.map f := fun s f => by
-      induction s using Multiset.induction with
-      | empty => rfl
-      | cons a s ih => simp [ih]
-    calc (Finset.univ : Finset V).val.bind (fun a : V => {(μ ∘ e.symm) a})
-        = Multiset.map (μ ∘ e.symm) (Finset.univ : Finset V).val := hbind_map _ _
-      _ = Multiset.map μ (Multiset.map e.symm (Finset.univ : Finset V).val) :=
-            (Multiset.map_map _ _ _).symm
-      _ = Multiset.map μ (Finset.univ : Finset ι).val := by rw [hmap_e]
-      _ = ∑ i : ι, ({μ i} : Multiset ℝ) := by
-            rw [Finset.sum_eq_multiset_sum]
-            induction (Finset.univ : Finset ι).val using Multiset.induction with
-            | empty => rfl
-            | cons a s ih => simp [ih]
-      _ = (∑ k : Fin d₁, ({ev₁} : Multiset ℝ)) + ((∑ k : Fin d₂, ({ev₂} : Multiset ℝ)) +
-            (∑ k : Fin d₃, ({ev₃} : Multiset ℝ))) := by
-            simp only [ι, Fintype.sum_sum_type, μ]
-      _ = Multiset.replicate d₁ ev₁ + Multiset.replicate d₂ ev₂ + Multiset.replicate d₃ ev₃ := by
-            simp [← add_assoc, Multiset.nsmul_singleton]
+    rw [Multiset.bind_singleton, ← Multiset.map_map,
+      show Multiset.map (⇑e.symm) Finset.univ.val = Finset.univ.val from by
+        change Multiset.map (⇑e.symm.toEmbedding) Finset.univ.val = Finset.univ.val
+        rw [← Finset.map_val, Finset.map_univ_equiv],
+      ← Multiset.sum_map_singleton (Multiset.map μ (Finset.univ : Finset ι).val),
+      Multiset.map_map, ← Finset.sum_eq_multiset_sum]
+    simp only [ι, Fintype.sum_sum_type, μ, d₁, d₂, d₃]
+    simp [← add_assoc, Multiset.nsmul_singleton]
   · exact Finset.prod_ne_zero_iff.mpr fun i _ => Polynomial.X_sub_C_ne_zero ((μ ∘ e.symm) i)
 
 private lemma filter_replicate_pos (n : ℕ) (x : ℝ) :
@@ -1405,14 +1311,13 @@ private lemma complete_reg_multipartite_props (r t : ℕ) (hr : 1 ≤ r) (ht : 1
       add_mem' := fun hx hy i => by simp [Finset.sum_add_distrib, hx i, hy i]
       zero_mem' := fun _ => by simp
       smul_mem' := fun c _ hx i => by simp [← Finset.mul_sum, hx i] }
+  have hinner_ones : ∀ y : EuclideanSpace ℝ V, inner ℝ ones y = ∑ p : V, y p := fun y => by
+    simp [ones, EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
   have h12 : ∀ x ∈ S₁, ∀ y ∈ S₂, inner ℝ x y = 0 := by
     intro x hx y hy
     rw [Submodule.mem_span_singleton] at hx
     rcases hx with ⟨c, rfl⟩
-    rw [inner_smul_left, EuclideanSpace.inner_eq_star_dotProduct]
-    simp only [RCLike.conj_to_real, star_trivial, ones, dotProduct, one_mul, mul_one]
-    change c * ∑ p : V, y p = 0
-    rw [Fintype.sum_prod_type]
+    rw [inner_smul_left, RCLike.conj_to_real, hinner_ones, Fintype.sum_prod_type]
     have : ∑ i : Fin r, ∑ j : Fin t, y (i, j) = (t : ℝ) * ∑ i : Fin r, y (i, ⟨0, by omega⟩) := by
       rw [Finset.mul_sum]
       refine Finset.sum_congr rfl fun i _ => ?_
@@ -1423,11 +1328,8 @@ private lemma complete_reg_multipartite_props (r t : ℕ) (hr : 1 ≤ r) (ht : 1
     intro x hx y hy
     rw [Submodule.mem_span_singleton] at hx
     rcases hx with ⟨c, rfl⟩
-    rw [inner_smul_left, EuclideanSpace.inner_eq_star_dotProduct]
-    simp only [RCLike.conj_to_real, star_trivial, ones, dotProduct, one_mul, mul_one]
-    change c * ∑ p : V, y p = 0
-    rw [Fintype.sum_prod_type, Finset.sum_congr rfl fun i _ => hy i, Finset.sum_const_zero,
-      mul_zero]
+    rw [inner_smul_left, RCLike.conj_to_real, hinner_ones, Fintype.sum_prod_type,
+      Finset.sum_congr rfl fun i _ => hy i, Finset.sum_const_zero, mul_zero]
   have h23 : ∀ x ∈ S₂, ∀ y ∈ S₃, inner ℝ x y = 0 := by
     intro x hx y hy
     rw [EuclideanSpace.inner_eq_star_dotProduct]
@@ -1519,6 +1421,8 @@ private lemma complete_reg_multipartite_props (r t : ℕ) (hr : 1 ≤ r) (ht : 1
       map_smul' := fun c x => by ext i; simp [← Finset.mul_sum] }
   have hker3 : LinearMap.ker L3 = S₃ := by
     ext x; simp [L3, S₃, funext_iff]
+  have hrt : r * (t - 1) + r = r * t := by
+    rw [Nat.mul_sub_left_distrib, mul_one, Nat.sub_add_cancel (Nat.le_mul_of_pos_right r ht)]
   have hdim3 : Module.finrank ℝ S₃ = r * (t - 1) := by
     rw [← hker3]
     have hrn := LinearMap.finrank_range_add_finrank_ker L3
@@ -1528,14 +1432,10 @@ private lemma complete_reg_multipartite_props (r t : ℕ) (hr : 1 ≤ r) (ht : 1
       ext i; simp [L3]
     rw [hsurj, finrank_top, Module.finrank_fin_fun, finrank_euclideanSpace, Fintype.card_prod,
       Fintype.card_fin, Fintype.card_fin] at hrn
-    have : r * (t - 1) + r = r * t := by
-      rw [Nat.mul_sub_left_distrib, mul_one, Nat.sub_add_cancel (Nat.le_mul_of_pos_right r (by omega))]
     omega
   have hdim_sum : Module.finrank ℝ S₁ + Module.finrank ℝ S₂ + Module.finrank ℝ S₃ =
       Fintype.card V := by
     rw [hdim1, hdim2, hdim3, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
-    have : r * (t - 1) + r = r * t := by
-      rw [Nat.mul_sub_left_distrib, mul_one, Nat.sub_add_cancel (Nat.le_mul_of_pos_right r (by omega))]
     omega
   have hroots := charpoly_roots_of_three_orth_eigenspaces S₁ S₂ S₃
     (((r - 1) * t : ℕ) : ℝ) (-(t : ℝ)) 0 h12 h13 h23 he1 he2 he3 hdim_sum
@@ -1578,10 +1478,7 @@ private lemma kneser2_props (p : ℕ) (hp : 4 ≤ p) :
   let V := {s : Finset (Fin p) // s.card = 2}
   let G := kneser2 p
   have hcardV : Fintype.card V = p.choose 2 := by
-    have h1 : Fintype.card V = ((Finset.univ : Finset (Fin p)).powersetCard 2).card := by
-      refine Fintype.card_of_subtype ((Finset.univ : Finset (Fin p)).powersetCard 2) ?_
-      intro s; simp [Finset.mem_powersetCard]
-    rw [h1, Finset.card_powersetCard, Finset.card_fin]
+    simpa [V, Fintype.card_fin] using Fintype.card_finset_len (Fin p) 2
   have hω : G.cliqueNum = p / 2 := by
     apply le_antisymm
     · obtain ⟨C, hC⟩ := G.exists_isNClique_cliqueNum
@@ -1624,8 +1521,6 @@ private lemma kneser2_props (p : ℕ) (hp : 4 ≤ p) :
     { toFun := fun x => WithLp.toLp 2 (fun s : V => ∑ i ∈ s.1, x i)
       map_add' := fun x y => by ext s; simp [Finset.sum_add_distrib]
       map_smul' := fun c x => by ext s; simp [← Finset.mul_sum] }
-  let pairOf : Fin p → Fin p → Option V := fun a b =>
-    if h : a ≠ b then some ⟨{a, b}, Finset.card_pair h⟩ else none
   have hNt_inj : Function.Injective Nt := by
     intro x y hxy
     have hsum_eq : ∀ a b : Fin p, a ≠ b → x a + x b = y a + y b := by
@@ -1655,28 +1550,22 @@ private lemma kneser2_props (p : ℕ) (hp : 4 ≤ p) :
   let Z : Submodule ℝ (Fin p → ℝ) :=
     { carrier := {x | ∑ i : Fin p, x i = 0}
       add_mem' := fun {x y} hx hy => by
-        show ∑ i : Fin p, (x i + y i) = 0
-        rw [Finset.sum_add_distrib]
-        exact (congrArg₂ (· + ·) hx hy).trans (add_zero 0)
-      zero_mem' := by show ∑ i : Fin p, (0 : ℝ) = 0; simp
+        change ∑ i, (x i + y i) = 0
+        rw [Finset.sum_add_distrib, show ∑ i, x i = 0 from hx, show ∑ i, y i = 0 from hy, add_zero]
+      zero_mem' := by simp
       smul_mem' := fun c {x} hx => by
-        show ∑ i : Fin p, c * x i = 0
-        rw [← Finset.mul_sum]
-        exact (congrArg (c * ·) hx).trans (mul_zero c) }
+        change ∑ i, c * x i = 0
+        rw [← Finset.mul_sum, show ∑ i, x i = 0 from hx, mul_zero] }
   let S₂ : Submodule ℝ (EuclideanSpace ℝ V) := Z.map Nt
   let S₃ : Submodule ℝ (EuclideanSpace ℝ V) :=
     { carrier := {y | ∀ i : Fin p, ∑ s ∈ Finset.univ.filter (fun s : V => i ∈ s.1), y s = 0}
       add_mem' := fun {x y} hx hy i => by
-        show ∑ s ∈ Finset.univ.filter (fun s : V => i ∈ s.1), (x s + y s) = 0
-        rw [Finset.sum_add_distrib]
-        exact (congrArg₂ (· + ·) (hx i) (hy i)).trans (add_zero 0)
-      zero_mem' := fun _ => by
-        show ∑ s ∈ Finset.univ.filter (fun s : V => _ ∈ s.1), (0 : ℝ) = 0
-        simp
+        change ∑ s ∈ Finset.univ.filter (fun s : V => i ∈ s.1), (x s + y s) = 0
+        rw [Finset.sum_add_distrib, hx i, hy i, add_zero]
+      zero_mem' := fun _ => by simp
       smul_mem' := fun c {x} hx i => by
-        show ∑ s ∈ Finset.univ.filter (fun s : V => i ∈ s.1), c * x s = 0
-        rw [← Finset.mul_sum]
-        exact (congrArg (c * ·) (hx i)).trans (mul_zero c) }
+        change ∑ s ∈ Finset.univ.filter (fun s : V => i ∈ s.1), c * x s = 0
+        rw [← Finset.mul_sum, hx i, mul_zero] }
   have hsum_mem_count : ∀ i : Fin p,
       (Finset.univ.filter fun s : V => i ∈ s.1).card = p - 1 := fun i => by
     let rem := (Finset.univ : Finset (Fin p)).erase i
@@ -1711,19 +1600,13 @@ private lemma kneser2_props (p : ℕ) (hp : 4 ≤ p) :
     have hcard_rem : rem.card = p - 2 := by
       rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_fin, s.2]
     rw [← hcard_rem, ← Finset.card_powersetCard 2 rem]
-    refine Finset.card_bij (fun t _ => t.1) ?_ ?_ ?_
-    · intro t ht
-      have hdisj : Disjoint s.1 t.1 := (Finset.mem_filter.mp ht).2
-      refine Finset.mem_powersetCard.mpr ⟨?_, t.2⟩
-      intro x hx
-      exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, Finset.disjoint_right.mp hdisj hx⟩
-    · intro t1 _ t2 _ h; exact Subtype.ext h
+    refine Finset.card_bij (fun t _ => t.1) (fun t ht => ?_) (fun _ _ _ _ h => Subtype.ext h) ?_
+    · exact Finset.mem_powersetCard.mpr ⟨fun x hx => Finset.mem_sdiff.mpr
+        ⟨Finset.mem_univ x, Finset.disjoint_right.mp (Finset.mem_filter.mp ht).2 hx⟩, t.2⟩
     · intro u hu
       obtain ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hu
-      refine ⟨⟨u, hcard⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, rfl⟩
-      rw [Finset.disjoint_right]
-      intro x hx
-      exact (Finset.mem_sdiff.mp (hsub hx)).2
+      exact ⟨⟨u, hcard⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        Finset.disjoint_right.mpr fun x hx => (Finset.mem_sdiff.mp (hsub hx)).2⟩, rfl⟩
   have hsum_disj_mem : ∀ (s : V) (i : Fin p), i ∉ s.1 →
       (Finset.univ.filter fun t : V => Disjoint s.1 t.1 ∧ i ∈ t.1).card = p - 3 := fun s i hi => by
     let rem := ((Finset.univ : Finset (Fin p)) \ s.1).erase i
@@ -1961,62 +1844,45 @@ private lemma kneser2_props (p : ℕ) (hp : 4 ≤ p) :
         map_smul' := fun c x => by ext i; simp [← Finset.mul_sum] }
     have hS3_eq : S₃ = LinearMap.ker N := by ext y; simp [S₃, N, funext_iff]
     have hrange_top : LinearMap.range N = ⊤ := by
-      let A : Matrix (Fin p) V ℝ := Matrix.of fun i s => if i ∈ s.1 then 1 else 0
-      have hNA : ∀ y, N y = A *ᵥ y.ofLp := fun y => by
-        ext i; simp [N, A, Matrix.mulVec, dotProduct, Finset.sum_filter]
-      have hNtA : ∀ x, (Nt x).ofLp = Aᵀ *ᵥ x := fun x => by
-        ext s; simp only [Nt, A, LinearMap.coe_mk, AddHom.coe_mk, WithLp.ofLp_toLp,
-          Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.of_apply,
-          ite_mul, one_mul, zero_mul]
-        rw [← Finset.sum_filter]
-        congr 1; ext i; simp
-      have hrank_eq : A.rank = p := by
-        rw [← Matrix.rank_transpose]
-        have hlin : LinearMap.range Aᵀ.mulVecLin =
-            Submodule.span ℝ (Set.range fun i : Fin p => (Nt (Pi.single i 1)).ofLp) := by
-          ext v
-          simp only [LinearMap.mem_range, Matrix.mulVecLin_apply]
-          constructor
-          · rintro ⟨x, rfl⟩
-            have hx : x = ∑ i : Fin p, x i • Pi.single i (1 : ℝ) := by
-              ext j; simp [Finset.sum_apply, Pi.single_apply]
-            rw [hx, Matrix.mulVec_sum]
-            refine Submodule.sum_mem _ fun i _ => ?_
-            rw [Matrix.mulVec_smul, ← hNtA]
-            exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-          · intro hv
-            refine Submodule.span_induction ?_ ?_ ?_ ?_ hv
-            · rintro _ ⟨i, rfl⟩; exact ⟨Pi.single i 1, (hNtA _).symm⟩
-            · exact ⟨0, by simp⟩
-            · rintro _ _ _ _ ⟨x1, rfl⟩ ⟨x2, rfl⟩; exact ⟨x1 + x2, by simp [Matrix.mulVec_add]⟩
-            · rintro c _ _ ⟨x1, rfl⟩; exact ⟨c • x1, by simp [Matrix.mulVec_smul]⟩
-        have hli : LinearIndependent ℝ (fun i : Fin p => (Nt (Pi.single i 1)).ofLp) := by
-          rw [Fintype.linearIndependent_iff]
-          intro c hc
-          have h0 : Nt (∑ i : Fin p, c i • Pi.single i 1) = 0 := by
-            rw [map_sum]; ext s
-            have hval : (∑ i : Fin p, c i • (Nt (Pi.single i 1)).ofLp) s = 0 := congrFun hc s
-            rw [Finset.sum_apply] at hval
-            have hsum_eq : (∑ i : Fin p, Nt (c i • Pi.single i 1)) s =
-                ∑ i : Fin p, c i * (Nt (Pi.single i 1)) s := by
-              rw [show (∑ i : Fin p, Nt (c i • Pi.single i 1)) s =
-                  ∑ i : Fin p, (Nt (c i • Pi.single i 1)) s from
-                map_sum (EuclideanSpace.proj s) _ _]
-              exact Finset.sum_congr rfl fun i _ => by simp [map_smul]
-            rw [hsum_eq]
-            simpa [Pi.smul_apply, smul_eq_mul] using hval
-          have hcx : ∑ i : Fin p, c i • Pi.single i (1 : ℝ) = 0 :=
-            hNt_inj (by rw [h0, map_zero])
-          intro i
-          simpa [Finset.sum_apply, Pi.single_apply] using congrFun hcx i
-        rw [Matrix.rank, hlin, finrank_span_eq_card hli, Fintype.card_fin]
-      have hrN : Module.finrank ℝ (LinearMap.range N) = A.rank := by
-        have : LinearMap.range N = LinearMap.range A.mulVecLin := by
-          ext w; constructor
-          · rintro ⟨y, rfl⟩; exact ⟨y.ofLp, (hNA y).symm⟩
-          · rintro ⟨v, rfl⟩; exact ⟨WithLp.toLp 2 v, hNA _⟩
-        rw [this, Matrix.rank]
-      exact Submodule.eq_top_of_finrank_eq (by rw [hrN, hrank_eq, Module.finrank_fin_fun])
+      refine (Submodule.eq_top_iff_forall_basis_mem (Pi.basisFun ℝ (Fin p))).2 fun i => ?_
+      let yi : EuclideanSpace ℝ V := WithLp.toLp 2 fun s => if i ∈ s.1 then (1 : ℝ) else 0
+      let y1 : EuclideanSpace ℝ V := WithLp.toLp 2 fun _ => (1 : ℝ)
+      have hNi : ∀ j, N yi j = if j = i then ((p - 1 : ℕ) : ℝ) else 1 := by
+        intro j
+        simp only [N, LinearMap.coe_mk, AddHom.coe_mk, yi]
+        by_cases hji : j = i
+        · subst hji
+          rw [Finset.sum_congr rfl fun s hs => if_pos (Finset.mem_filter.mp hs).2]
+          simp [hsum_mem_count]
+        · have hcard : (Finset.univ.filter fun s : V => j ∈ s.1 ∧ i ∈ s.1).card = 1 := by
+            refine (Finset.card_eq_one).2 ⟨⟨{i, j}, Finset.card_pair (Ne.symm hji)⟩, ?_⟩
+            ext s; constructor
+            · intro hs
+              have hj := (Finset.mem_filter.mp hs).2.1
+              have hi := (Finset.mem_filter.mp hs).2.2
+              refine Finset.mem_singleton.mpr (Subtype.ext ?_)
+              exact (Finset.eq_of_subset_of_card_le (fun x hx => by
+                simp only [Finset.mem_insert, Finset.mem_singleton] at hx
+                rcases hx with rfl | rfl <;> assumption)
+                (by simp [s.2, Finset.card_pair (Ne.symm hji)])).symm
+            · intro hs
+              rw [Finset.mem_singleton] at hs
+              subst hs
+              simp [Finset.mem_filter]
+          rw [if_neg hji, Finset.sum_boole, Finset.filter_filter, hcard]
+          simp
+      have hN1 : ∀ j, N y1 j = ((p - 1 : ℕ) : ℝ) := fun j => by
+        simp [N, y1, hsum_mem_count]
+      refine ⟨(((p - 2 : ℕ) : ℝ)⁻¹) • (yi - (((p - 1 : ℕ) : ℝ)⁻¹) • y1), ?_⟩
+      ext j
+      simp only [map_smul, map_sub, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, hNi, hN1,
+        Pi.basisFun_apply, Pi.single_apply]
+      have hp1 : ((p - 1 : ℕ) : ℝ) ≠ 0 := by exact_mod_cast (by omega : p - 1 ≠ 0)
+      have hp2 : ((p - 2 : ℕ) : ℝ) ≠ 0 := by exact_mod_cast (by omega : p - 2 ≠ 0)
+      by_cases hji : j = i
+      · subst hji; simp [hp1, hp2]; field_simp
+        rw [Nat.cast_sub (by omega : 1 ≤ p), Nat.cast_sub (by omega : 2 ≤ p)]; ring
+      · simp [hji, hp1, hp2]
     rw [hS3_eq]
     have hrn := LinearMap.finrank_range_add_finrank_ker N
     rw [hrange_top, finrank_top, Module.finrank_fin_fun, finrank_euclideanSpace, hcardV] at hrn
@@ -2142,20 +2008,26 @@ private lemma motzkin_straus_and_friends (V : Type) [Fintype V] [DecidableEq V] 
         have hp'_mem : p' ∈ Δ := by
           refine ⟨fun w => by dsimp [p']; split_ifs <;> linarith [hp0_mem.1 w], ?_⟩
           have hsum_eq : ∑ w : V, p' w = ∑ w : V, p0 w := by
-            have := Finset.add_sum_erase Finset.univ p' (Finset.mem_univ a)
-            have hb_mem : b ∈ Finset.univ.erase a := Finset.mem_erase.mpr ⟨hab.symm, Finset.mem_univ b⟩
-            have h1 := Finset.add_sum_erase (Finset.univ.erase a) p' hb_mem
-            have h2 := Finset.add_sum_erase Finset.univ p0 (Finset.mem_univ a)
-            have h3 := Finset.add_sum_erase (Finset.univ.erase a) p0 hb_mem
-            have hrest : ∑ w ∈ (Finset.univ.erase a).erase b, p' w =
-                ∑ w ∈ (Finset.univ.erase a).erase b, p0 w :=
-              Finset.sum_congr rfl fun w hw => by
-                have hwb : w ≠ b := Finset.ne_of_mem_erase hw
-                have hwa : w ≠ a := Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hw)
-                simp [p', hwa, hwb]
-            have hpa' : p' a = p0 a + p0 b := by simp [p']
-            have hpb' : p' b = 0 := by simp [p', hab.symm]
-            linarith
+            have hp'δ : ∀ w, p' w = p0 w + if w = a then p0 b else if w = b then -p0 b else 0 := by
+              intro w; dsimp [p']
+              by_cases hwa : w = a
+              · subst hwa; simp
+              · by_cases hwb : w = b
+                · subst hwb; simp [hwa]
+                · simp [hwa, hwb]
+            simp_rw [hp'δ, Finset.sum_add_distrib]
+            have hδ : ∑ w : V, (if w = a then p0 b else if w = b then -p0 b else 0) = 0 := by
+              rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a)]
+              have hbmem : b ∈ Finset.univ.erase a :=
+                Finset.mem_erase.mpr ⟨hab.symm, Finset.mem_univ b⟩
+              rw [← Finset.add_sum_erase _ _ hbmem]
+              have hrest : ∑ w ∈ (Finset.univ.erase a).erase b,
+                  (if w = a then p0 b else if w = b then -p0 b else 0) = 0 :=
+                Finset.sum_eq_zero fun w hw => by
+                  simp [Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hw),
+                    Finset.ne_of_mem_erase hw]
+              simp [hab.symm, hrest]
+            rw [hδ, add_zero]
           rw [hsum_eq]; exact hp0_mem.2
         have hF_diff : F p' - F p0 =
             2 * p0 b * ((∑ w : V, if G.Adj a w then p0 w else 0) -
@@ -2375,14 +2247,7 @@ private lemma motzkin_straus_and_friends (V : Type) [Fintype V] [DecidableEq V] 
         b.orthonormal.1 k0, one_pow, mul_one]
     let edges := (Finset.univ : Finset (V × V)).filter fun e => G.Adj e.1 e.2
     have hcard_edges : (edges.card : ℝ) = 2 * m := by
-      have hnat : edges.card = 2 * G.edgeFinset.card := by
-        rw [← G.sum_degrees_eq_twice_card_edges]
-        calc edges.card = ∑ e ∈ edges, 1 := by simp
-          _ = ∑ u : V, ∑ v : V, if G.Adj u v then 1 else 0 := by
-              rw [Finset.sum_filter, Fintype.sum_prod_type]
-          _ = ∑ u : V, G.degree u := Finset.sum_congr rfl fun u _ => by
-              rw [Finset.sum_boole, Nat.cast_id]
-              exact congrArg Finset.card (by ext v; simp [SimpleGraph.mem_neighborFinset])
+      have hnat : edges.card = 2 * G.edgeFinset.card := card_adj_pairs G
       dsimp [m]; exact_mod_cast hnat
     have hcs := Finset.sum_mul_sq_le_sq_mul_sq edges (fun _ => (1 : ℝ)) (fun e => x e.1 * x e.2)
     have hμ_sq_le : (largestAdjEig G) ^ 2 ≤ 2 * m * F (fun v => (x v) ^ 2) := by

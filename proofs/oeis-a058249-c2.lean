@@ -1,171 +1,127 @@
 import OMAStatements.S_oeis_a058249_c2
+import Mathlib
 
-open OMA.S_oeis_a058249_c2
-open scoped BigOperators
+/-!
+Use Bertrand on each side and parity modulo two and three for the lower bound.
+A factorial period makes each odd candidate above a power have a proper divisor.
+-/
 
-private theorem gap_witness (n : ℕ) (hn : 1 ≤ n) :
-    ∃ p q : ℕ, IsLeast {p : ℕ | p.Prime ∧ 2 ^ n ≤ p} p ∧
-      IsGreatest {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} q ∧ a n = p - q := by
-  have ht : 2 ≤ (2 : ℕ) ^ n := by
-    calc
-      2 = (2 : ℕ) ^ 1 := by decide
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right (show 0 < (2 : ℕ) by decide) hn
-  have hp : ({p : ℕ | p.Prime ∧ 2 ^ n ≤ p} : Set ℕ).Nonempty := by
-    obtain ⟨p, hle, hprime⟩ := Nat.exists_infinite_primes (2 ^ n)
-    exact ⟨p, hprime, hle⟩
-  have hq : ({q : ℕ | q.Prime ∧ q ≤ 2 ^ n} : Set ℕ).Nonempty :=
-    ⟨2, Nat.prime_two, ht⟩
-  have hb : BddAbove ({q : ℕ | q.Prime ∧ q ≤ 2 ^ n} : Set ℕ) :=
-    ⟨2 ^ n, fun _ hx => hx.2⟩
-  exact ⟨_, _, isLeast_csInf hp, ⟨Nat.sSup_mem hq hb, fun _ hx => le_csSup hb hx⟩, rfl⟩
-
-private theorem gap_value (n p q : ℕ)
-    (hp : p.Prime) (hq : q.Prime) (hl : 2 ^ n ≤ p) (hr : q ≤ 2 ^ n)
-    (hup : ∀ x, 2 ^ n ≤ x → x < p → ¬ x.Prime)
-    (hdown : ∀ x, q < x → x ≤ 2 ^ n → ¬ x.Prime) :
-    a n = p - q := by
-  have hleast : IsLeast {x : ℕ | x.Prime ∧ 2 ^ n ≤ x} p :=
-    ⟨⟨hp, hl⟩, fun x hx => le_of_not_gt fun h => hup x hx.2 h hx.1⟩
-  have hgreat : IsGreatest {x : ℕ | x.Prime ∧ x ≤ 2 ^ n} q :=
-    ⟨⟨hq, hr⟩, fun x hx => le_of_not_gt fun h => hdown x h hx.2 hx.1⟩
-  unfold a
-  rw [hleast.csInf_eq, hgreat.csSup_eq]
-
-private theorem gap_large (K N : ℕ) : ∃ n > N, K < a n := by
-  let b := N + K + 2
-  let m := ∏ j ∈ Finset.range (K + 1), (2 ^ b + 2 * j + 1 : ℕ)
-  have hb : 1 ≤ b := by dsimp [b]; omega
-  have he : Even ((2 : ℕ) ^ b) := even_two.pow_of_ne_zero (by omega)
-  have hall : ∀ l : ℕ, Odd (∏ j ∈ Finset.range l, (2 ^ b + 2 * j + 1 : ℕ)) := by
-    intro l
-    induction l with
-    | zero => simp
-    | succ l ih =>
-      rw [Finset.prod_range_succ]
-      refine ih.mul ?_
-      obtain ⟨t, ht⟩ := he
-      exact ⟨t + l, by omega⟩
-  have hm : Odd m := hall (K + 1)
-  have hc : Nat.Coprime 2 m := Nat.coprime_two_left.mpr hm
-  let n := b + m.totient
-  have hn : b < n := by
-    have := Nat.totient_pos.mpr hm.pos
-    dsimp [n]
-    omega
-  have hmod : (2 : ℕ) ^ n ≡ 2 ^ b [MOD m] := by
-    dsimp [n]
-    rw [pow_add]
-    simpa using (Nat.ModEq.pow_totient hc).mul_left (2 ^ b)
-  have hlt : (2 : ℕ) ^ b < 2 ^ n := Nat.pow_lt_pow_right (by decide) hn
-  have hbase : 4 ≤ (2 : ℕ) ^ b := by
-    exact Nat.pow_le_pow_right (show 0 < (2 : ℕ) by decide) (show 2 ≤ b by dsimp [b]; omega)
-  obtain ⟨p, q, hp, hq, ha⟩ := gap_witness n (by omega)
-  refine ⟨n, by dsimp [b] at hn; omega, ?_⟩
-  by_contra! h
-  have hpl : 2 ^ n ≤ p := hp.1.2
-  have hql : q ≤ 2 ^ n := hq.1.2
-  let j := p - 2 ^ n
-  have hj : j ≤ K := by dsimp [j]; omega
-  have hpeq : p = 2 ^ n + j := by dsimp [j]; omega
-  have hpodd : p % 2 = 1 := Nat.odd_iff.mp (hp.1.1.odd_of_ne_two (by omega))
-  have hne : Even ((2 : ℕ) ^ n) := even_two.pow_of_ne_zero (by omega)
-  obtain ⟨t, ht⟩ := hne
-  have hjodd : j = 2 * (j / 2) + 1 := by omega
-  let d := 2 ^ b + 2 * (j / 2) + 1
-  have hdm : d ∣ m := Finset.dvd_prod_of_mem _ (Finset.mem_range.mpr (by omega))
-  have hdmod := (hmod.of_dvd hdm).add_right j
-  have hdp : d ∣ p := by
-    rw [hpeq]
-    have heq : (2 : ℕ) ^ b + j = d := by dsimp [d]; omega
-    rw [heq] at hdmod
-    exact Nat.dvd_of_mod_eq_zero (by simpa [Nat.ModEq] using hdmod)
-  rcases (Nat.dvd_prime hp.1.1).mp hdp with h1 | h2
-  · dsimp [d] at h1
-    omega
-  · dsimp [d] at h2
-    omega
-
+set_option maxHeartbeats 1200000 in
+open OMA.S_oeis_a058249_c2 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a058249_c2.main := by
-  refine ⟨gap_witness, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
-  · apply gap_value 1 2 2 <;>
-      first
-      | norm_num <;> done
-      | intro x h1 h2
-        norm_num at h1 h2
-        first | omega | interval_cases x <;> norm_num
-  · apply gap_value 2 5 3 <;>
-      first
-      | norm_num <;> done
-      | intro x h1 h2
-        norm_num at h1 h2
-        first | omega | interval_cases x <;> norm_num
-  · apply gap_value 3 11 7 <;>
-      first
-      | norm_num <;> done
-      | intro x h1 h2
-        norm_num at h1 h2
-        first | omega | interval_cases x <;> norm_num
-  · apply gap_value 9 521 509 <;>
-      first
-      | norm_num <;> done
-      | intro x h1 h2
-        norm_num at h1 h2
-        first | omega | interval_cases x <;> norm_num
+  have ex : ∀ n : ℕ, 1 ≤ n → ∃ p q : ℕ, IsLeast {p : ℕ | p.Prime ∧ 2 ^ n ≤ p} p ∧
+      IsGreatest {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} q ∧ a n = p - q := by
+    intro n hn
+    obtain ⟨p,hp,lt,_⟩ := Nat.exists_prime_lt_and_le_two_mul (2^n) (by positivity)
+    have ne : {p : ℕ | p.Prime ∧ 2 ^ n ≤ p}.Nonempty := ⟨p,hp,lt.le⟩
+    have ne' : {q : ℕ | q.Prime ∧ q ≤ 2 ^ n}.Nonempty :=
+      ⟨2,Nat.prime_two,Nat.one_lt_two_pow (by omega)⟩
+    have bd : BddAbove {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} := ⟨2^n,fun _ h => h.2⟩
+    exact ⟨_,_,⟨Nat.sInf_mem ne,fun _ h => Nat.sInf_le h⟩,
+      ⟨Nat.sSup_mem ne' bd,fun _ h => le_csSup bd h⟩,rfl⟩
+  refine ⟨ex, ?_, ?_, ?_, ?_⟩
+  · have calcGap (n p q : ℕ) (hn : 1 ≤ n) (hp : p.Prime) (hq : q.Prime)
+        (l : 2^n ≤ p) (u : q ≤ 2^n) (strict : p = q ∨ (q < 2^n ∧ 2^n < p)) (mid : ∀ i : ℕ, q < i → i < p → ¬ i.Prime) :
+        a n = p-q := by
+      obtain ⟨x,y,hx,hy,e⟩ := ex n hn
+      have b := hx.2 (show p ∈ {p : ℕ | p.Prime ∧ 2 ^ n ≤ p} from ⟨hp,l⟩)
+      have c := hy.2 (show q ∈ {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} from ⟨hq,u⟩)
+      obtain ⟨px,lx⟩ := hx.1
+      obtain ⟨py,uy⟩ := hy.1
+      have mx := mid x
+      have my := mid y
+      have xp : x = p := by by_contra! hh; exact mx (by omega) (by omega) px
+      have : y = q := by by_contra! hh; exact my (by omega) (by omega) py
+      omega
+    exact ⟨calcGap 1 2 2 (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide) (by intro i hi hu; omega),
+      calcGap 2 5 3 (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide) (by intro i hi hu; rw [show i = 4 by omega]; decide),
+      calcGap 3 11 7 (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide) (by intro i hi hu; interval_cases i <;> norm_num),
+      calcGap 9 521 509 (by decide) (by norm_num) (by norm_num) (by decide) (by decide)
+        (by decide) (by intro i hi hu; interval_cases i <;> norm_num)⟩
   · intro K
     apply Set.infinite_of_not_bddAbove
-    intro hb
-    obtain ⟨N, hN⟩ := hb
-    obtain ⟨n, hn, hk⟩ := gap_large K N
-    exact (not_le_of_gt hn) (hN hk)
+    rintro ⟨M,hM⟩
+    let m := M+2
+    let d := Nat.factorial (2^m+K)
+    let n := m+d
+    have dn : 0 < d := Nat.factorial_pos _
+    have mn : m < n := by unfold n; omega
+    have mm : M+2 = m := rfl
+    obtain ⟨p,q,hp,hq,e⟩ := ex n (by omega)
+    have pp := hp.1.1
+    have lp := hp.1.2
+    have uq := hq.1.2
+    have big : 2^m < 2^n := Nat.pow_lt_pow_right (by decide) mn
+    have bm : 1 < 2^m := Nat.one_lt_two_pow (by omega)
+    apply (show ¬ n ≤ M by omega)
+    apply hM
+    change K < a n
+    by_contra! h
+    let j := p-2^n
+    have ej : p = 2^n+j := by unfold j; omega
+    have jk : j ≤ K := by omega
+    have cp : Nat.Coprime 2 (2^m+j) := by
+      apply Nat.prime_two.coprime_iff_not_dvd.mpr
+      intro hd
+      have dm : 2 ∣ 2^m := dvd_pow_self _ (by omega)
+      have dn' : 2 ∣ 2^n := dvd_pow_self _ (by omega)
+      have bad := (Nat.dvd_prime_two_le pp (le_refl 2)).mp (by omega)
+      omega
+    obtain ⟨b,hb⟩ : Nat.totient (2^m+j) ∣ d := Nat.dvd_factorial
+      (Nat.totient_pos.mpr (by omega)) ((Nat.totient_le _).trans (Nat.add_le_add (le_refl _) jk))
+    have modp : 2^n ≡ 2^m [MOD 2^m+j] := by
+      rw [show n=m+d by rfl,pow_add (2 : ℕ) m d,hb,pow_mul (2 : ℕ) (Nat.totient (2^m+j)) b]
+      simpa only [one_pow,mul_one] using ((Nat.ModEq.pow_totient cp).pow b).mul_left (2^m)
+    have dvd : 2^m+j ∣ p := by
+      rw [ej]
+      exact Nat.modEq_zero_iff_dvd.mp ((modp.add_right j).trans (dvd_refl _).modEq_zero_nat)
+    have := (Nat.dvd_prime_two_le pp (by omega)).mp dvd
+    omega
   · intro n hn
-    obtain ⟨p, q, hp, hq, ha⟩ := gap_witness n (by omega)
-    let x := (2 : ℕ) ^ n
-    have hx : 8 ≤ x := Nat.pow_le_pow_right (show 0 < (2 : ℕ) by decide) hn
-    have he : Even x := even_two.pow_of_ne_zero (by omega)
-    obtain ⟨u, hu⟩ := he
-    have hpge : x ≤ p := hp.1.2
-    have hqle : q ≤ x := hq.1.2
-    have hpt : p % 2 = 1 := Nat.odd_iff.mp (hp.1.1.odd_of_ne_two (by omega))
-    have hqt : q % 2 = 1 := by
-      have h3 : 3 ≤ q := hq.2 (show Nat.Prime 3 ∧ 3 ≤ x from ⟨by decide, by omega⟩)
-      exact Nat.odd_iff.mp (hq.1.1.odd_of_ne_two (by omega))
-    rw [ha]
-    constructor
-    · exact ⟨(p - q) / 2, by omega⟩
-    · by_contra! h
-      have hp1 : p = x + 1 := by omega
-      have hq1 : q + 1 = x := by omega
-      have hx3 : x % 3 ≠ 0 := by
-        intro hz
-        have hd : 3 ∣ (2 : ℕ) ^ n := Nat.dvd_of_mod_eq_zero hz
-        have := (show Nat.Prime 3 by decide).dvd_of_dvd_pow hd
-        norm_num at this
-      have hd : 3 ∣ p ∨ 3 ∣ q := by
-        have hbound : x % 3 < 3 := Nat.mod_lt _ (by decide)
-        have hcases : x % 3 = 1 ∨ x % 3 = 2 := by omega
-        simp only [Nat.dvd_iff_mod_eq_zero]
-        rcases hcases with h1 | h2
-        · right
-          have hmod := congrArg (fun k : ℕ => k % 3) hq1
-          change (q + 1) % 3 = x % 3 at hmod
-          rw [Nat.add_mod q 1 3, h1] at hmod
-          have hr : q % 3 < 3 := Nat.mod_lt _ (by decide)
-          interval_cases (q % 3) <;> simp_all
-        · left
-          rw [hp1, Nat.add_mod x 1 3, h2]
-      rcases hd with hd | hd
-      · rcases (Nat.dvd_prime hp.1.1).mp hd with h | h <;> omega
-      · rcases (Nat.dvd_prime hq.1.1).mp hd with h | h <;> omega
+    obtain ⟨p,q,hp,hq,e⟩ := ex n (by omega)
+    have pp := hp.1.1
+    have pq := hq.1.1
+    have lp := hp.1.2
+    have uq := hq.1.2
+    have big : 8 ≤ 2^n := Nat.pow_le_pow_right (by decide : 0 < 2) hn
+    have q7 := hq.2 (show 7 ∈ {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} from ⟨by decide,by omega⟩)
+    obtain ⟨b,hb⟩ := pp.odd_of_ne_two (by omega)
+    obtain ⟨c,hc⟩ := pq.odd_of_ne_two (by omega)
+    refine ⟨⟨b-c,by omega⟩, ?_⟩
+    have even : 2 ∣ 2^n := dvd_pow_self _ (by omega)
+    have np : ¬ 3 ∣ p := fun h => by
+      have := (Nat.dvd_prime_two_le pp (by decide : 2 ≤ 3)).mp h
+      omega
+    have nq : ¬ 3 ∣ q := fun h => by
+      have := (Nat.dvd_prime_two_le pq (by decide : 2 ≤ 3)).mp h
+      omega
+    have nt : ¬ 3 ∣ 2^n := fun h =>
+      (by decide : ¬ 3 ∣ 2) (Nat.prime_three.dvd_of_dvd_pow h)
+    by_contra! h
+    have ep : p = 2^n+1 := by omega
+    have eq : q+1 = 2^n := by omega
+    have r := Nat.mod_add_div (2^n) 3
+    have lt := Nat.mod_lt (2^n) (by decide : 0 < 3)
+    rcases (show 2^n % 3 = 0 ∨ 2^n % 3 = 1 ∨ 2^n % 3 = 2 by omega) with v|v|v
+    · exact nt (Nat.dvd_of_mod_eq_zero v)
+    · apply nq
+      refine ⟨2^n/3, ?_⟩
+      rw [v] at r
+      exact add_left_cancel (show 1+q = 1+3*(2^n/3) by rw [add_comm 1 q,eq,r])
+    · apply np
+      refine ⟨2^n/3+1, ?_⟩
+      rw [v] at r
+      rw [ep]
+      linear_combination r.symm
   · intro n hn
-    obtain ⟨p, q, hp, hq, ha⟩ := gap_witness n (by omega)
-    let y := (2 : ℕ) ^ (n - 1)
-    have hy : 0 < y := by dsimp [y]; positivity
-    have hxy : (2 : ℕ) ^ n = 2 * y := by
-      conv_lhs => rw [show n = n - 1 + 1 by omega, pow_succ, mul_comm]
-    obtain ⟨r, hr, hry, hr2⟩ := Nat.exists_prime_lt_and_le_two_mul y (by omega)
-    obtain ⟨s, hs, hsx, hs2⟩ := Nat.exists_prime_lt_and_le_two_mul (2 * y) (by omega)
-    have hq' : r ≤ q := hq.2 ⟨hr, by omega⟩
-    have hp' : p ≤ s := hp.2 ⟨hs, by omega⟩
-    rw [ha]
-    change p - q < 3 * y
+    obtain ⟨p,q,hp,hq,e⟩ := ex n (by omega)
+    obtain ⟨x,px,lx,ux⟩ := Nat.exists_prime_lt_and_le_two_mul (2^n) (by positivity)
+    obtain ⟨y,py,ly,uy⟩ := Nat.exists_prime_lt_and_le_two_mul (2^(n-1)) (by positivity)
+    have eq : 2^n = 2*2^(n-1) := by rw [← pow_succ',Nat.sub_add_cancel (by omega : 1 ≤ n)]
+    have b := hp.2 (show x ∈ {p : ℕ | p.Prime ∧ 2 ^ n ≤ p} from ⟨px,lx.le⟩)
+    have c := hq.2 (show y ∈ {q : ℕ | q.Prime ∧ q ≤ 2 ^ n} from ⟨py,by omega⟩)
+    have : 0 < 2^(n-1) := by positivity
     omega

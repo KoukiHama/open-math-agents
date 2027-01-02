@@ -1,54 +1,41 @@
 import OMAReductions.R_oeis_a177768_R1_H1_R1_H1_R1_H2_R1_H1_R1
-import Mathlib
 
-open Nat
+/-!
+`x = 2 ^ N - 1 - 2 ^ j` has all `N` binary digits equal to one except the one at position `j`.
+Induction on `N`, using that the digit sum of `2 y + b` (`b < 2`) is `b` plus that of `y`.
+-/
 
-private lemma digitStep (m : ℕ) :
-    (digits 2 (2*m+1)).sum = (digits 2 m).sum + 1 ∧
-    (digits 2 (2*m)).sum = (digits 2 m).sum := by
-  constructor
-  · rw [digits_def' (by decide : 1 < 2) (by omega : 0 < 2*m+1)]
-    rw [List.sum_cons, show (2*m+1)%2 = 1 by omega,show (2*m+1)/2 = m by omega,add_comm]
-  · by_cases h : m = 0
-    · simp [h]
-    rw [digits_def' (by decide : 1 < 2) (by omega : 0 < 2*m)]
-    rw [List.sum_cons,show (2*m)%2 = 0 by omega,show (2*m)/2 = m by omega,zero_add]
-
-private lemma blockWeight (n x : ℕ) (hx : x+1 = 2^n) : (digits 2 x).sum = n := by
-  induction n generalizing x with
-  | zero => simp_all
-  | succ n ih =>
-    rw [pow_succ] at hx
-    have he : x = 2*(x/2)+1 := by omega
-    rw [he,(digitStep _).1,ih _ (by omega)]
-
-private lemma holeWeight (n j x : ℕ) (hj : j ≤ n) (he : x + 2^j + 1 = 2^(n+1)) :
-    (digits 2 x).sum = n := by
-  induction n generalizing j x with
-  | zero =>
-    have hj0 : j = 0 := by omega
-    subst j
-    norm_num at he
-    simp [show x = 0 by omega]
-  | succ n ih =>
-    rw [pow_succ 2 (n+1)] at he
-    cases j with
-    | zero =>
-      rw [pow_zero] at he
-      have hx : x = 2*(x/2) := by omega
-      rw [hx,(digitStep _).2]
-      exact blockWeight _ _ (by omega)
-    | succ j =>
-      rw [pow_succ 2 j] at he
-      have hx : x = 2*(x/2)+1 := by omega
-      rw [hx,(digitStep _).1,ih j _ (by omega) (by omega)]
-
-private lemma buildCandidate (N j : ℕ) (hj : j < N) :
-    ∃ x : ℕ, x + 2^j + 1 = 2^N ∧ (digits 2 x).sum = N-1 := by
-  have hh : 2^j < 2^N := Nat.pow_lt_pow_right (by decide : 1 < 2) hj
-  let x := 2^N - 2^j - 1
-  have he : x + 2^j + 1 = 2^N := by unfold x; omega
-  refine ⟨x,he,holeWeight _ j _ (by omega) ?_⟩
-  rwa [Nat.sub_add_cancel (by omega : 1 ≤ N)]
-
-theorem OMA.solution : OMA.R_oeis_a177768_R1_H1_R1_H1_R1_H2_R1_H1_R1.H1 := buildCandidate
+theorem OMA.solution : OMA.R_oeis_a177768_R1_H1_R1_H1_R1_H2_R1_H1_R1.H1 := by
+  unfold OMA.R_oeis_a177768_R1_H1_R1_H1_R1_H2_R1_H1_R1.H1
+  have dbl : ∀ y b : ℕ, b < 2 → (Nat.digits 2 (2 * y + b)).sum = b + (Nat.digits 2 y).sum := by
+    intro y b hb
+    rcases Nat.eq_zero_or_pos (2 * y + b) with h | h
+    · have hy : y = 0 := by omega
+      have hb0 : b = 0 := by omega
+      subst hy; subst hb0; simp
+    · rw [Nat.digits_def' (by norm_num) h, List.sum_cons,
+        show (2 * y + b) % 2 = b by omega, show (2 * y + b) / 2 = y by omega]
+  have ones : ∀ M : ℕ, ∃ y : ℕ, y + 1 = 2 ^ M ∧ (Nat.digits 2 y).sum = M := by
+    intro M
+    induction M with
+    | zero => exact ⟨0, by norm_num, by simp⟩
+    | succ M ih =>
+      obtain ⟨y, h1, h2⟩ := ih
+      refine ⟨2 * y + 1, ?_, ?_⟩
+      · rw [pow_succ, ← h1]; ring
+      · rw [dbl y 1 (by norm_num), h2]; ring
+  intro N
+  induction N with
+  | zero => intro j hj; omega
+  | succ N ih =>
+    intro j hj
+    rcases Nat.eq_zero_or_pos j with h0 | h0
+    · obtain ⟨y, h1, h2⟩ := ones N
+      refine ⟨2 * y + 0, ?_, ?_⟩
+      · rw [h0, pow_succ, ← h1]; ring
+      · rw [dbl y 0 (by norm_num), h2]; omega
+    · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
+      obtain ⟨x, h1, h2⟩ := ih i (by omega)
+      refine ⟨2 * x + 1, ?_, ?_⟩
+      · rw [pow_succ, pow_succ, ← h1]; ring
+      · rw [dbl x 1 (by norm_num), h2]; omega

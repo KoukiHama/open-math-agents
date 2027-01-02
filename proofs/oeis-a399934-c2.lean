@@ -15,7 +15,7 @@ MIT License
 Copyright (c) 2026 Pragyaan Gaur
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
+of this software and associated documentation files (the Software), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
@@ -24,7 +24,7 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
@@ -72,7 +72,6 @@ lemma form_sum (k : Fin 3) (s : Finset ℕ) (f : ℕ → Cell) :
 def cls (e : Cell) : Fin 3 :=
   if e.2 = 0 then 0 else if e.1 = 0 then 1 else 2
 
-end OMA.S_oeis_a399934_c2
 
 /-!
 # The arithmetic step
@@ -87,7 +86,6 @@ largest count, `x = c - a` and `y = c - b`, the difference of the two sides is
 `3(x² - xy + y²) - 2x - 2y + 1`, which is nonnegative for all integers `x, y ≥ 0`.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
 lemma arith_of_max_right (a b c : ℤ) (ha : a ≤ c) (hb : b ≤ c) (ha0 : 0 ≤ a) (hb0 : 0 ≤ b) :
     3 * (6 + 6 * (a + b + c) + 2 * c + 3 * (a * b + b * c + c * a))
@@ -133,23 +131,19 @@ theorem arith_ceil (a b c : ℕ) :
       ≤ (⌈((a + b + c + 1 : ℕ) : ℝ) ^ 2 + 14 / 3 * ((a + b + c + 1 : ℕ) : ℝ)⌉ : ℝ) / 6 := by
   have key := arith_main a b c
   set L : ℤ := 6 + 6 * ((a : ℤ) + b + c) + 2 * (max a (max b c) : ℕ)
-    + 3 * (a * b + b * c + c * a) with hL
-  have hcl : L ≤ ⌈((a + b + c + 1 : ℕ) : ℝ) ^ 2 + 14 / 3 * ((a + b + c + 1 : ℕ) : ℝ)⌉ := by
-    rw [Int.le_ceil_iff]
-    have : (3 * L : ℝ) ≤ 3 * ((a : ℝ) + b + c + 1) ^ 2 + 14 * ((a : ℝ) + b + c + 1) + 2 := by
-      exact_mod_cast key
-    push_cast
-    linarith
-  have hcl' : (L : ℝ) ≤ (⌈((a + b + c + 1 : ℕ) : ℝ) ^ 2
-      + 14 / 3 * ((a + b + c + 1 : ℕ) : ℝ)⌉ : ℝ) := by exact_mod_cast hcl
-  have hLr : (L : ℝ) = 6 + 6 * ((a : ℝ) + b + c) + 2 * ((max a (max b c) : ℕ) : ℝ)
-      + 3 * ((a : ℝ) * b + b * c + c * a) := by
-    simp [hL]
-  rw [hLr] at hcl'
-  push_cast at hcl' ⊢
+    + 3 * (a * b + b * c + c * a)
+  have : (L : ℝ) ≤ ⌈((a + b + c + 1 : ℕ) : ℝ) ^ 2 + 14 / 3 * ((a + b + c + 1 : ℕ) : ℝ)⌉ := by
+    exact_mod_cast (Int.le_ceil_iff.mpr (by
+      have : (3 * L : ℝ) ≤ 3 * ((a : ℝ) + b + c + 1) ^ 2 + 14 * ((a : ℝ) + b + c + 1) + 2 := by
+        exact_mod_cast key
+      push_cast at this ⊢; linarith))
+  simp only [L] at this
+  push_cast at this ⊢
   linarith
 
 end OMA.S_oeis_a399934_c2
+
+namespace OMA.S_oeis_a399934_c2
 
 /-!
 # Growth orders (rooted spanning trees)
@@ -164,7 +158,6 @@ itself excluded). Two basic facts drive the width estimate:
 * any two indices on a common chain are comparable.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
 open Finset
 
@@ -417,7 +410,6 @@ theorem width_sum_le (M N : Fin 3 → ℕ) (hM : ∀ k, M k ≤ g.s) (hN : ∀ k
 
 end Growth
 
-end OMA.S_oeis_a399934_c2
 
 /-!
 # Connected polyhexes have growth orders
@@ -426,9 +418,7 @@ Starting from one cell, repeatedly add a cell adjacent to the cells chosen so fa
 the induced graph guarantees such a cell exists until every cell is used.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open Finset
 
 /-- A connected polyhex has a growth order rooted at any chosen cell. -/
 theorem exists_growth_root {S : Finset Cell} (hS : IsPolyhex S) {x0 : Cell} (hx0 : x0 ∈ S) :
@@ -512,11 +502,15 @@ theorem exists_growth {S : Finset Cell} (hS : IsPolyhex S) : Nonempty (Growth S)
 
 end OMA.S_oeis_a399934_c2
 
+namespace OMA.S_oeis_a399934_c2
+
+open scoped Pointwise
+
 /-!
 # Area growth by slicing
 
-The two geometric inequalities of the proof are both of the form "a convex set grows by at most
-so much area when it is stretched in one direction". We prove them by slicing along horizontal
+The two geometric inequalities of the proof are both of the form a convex set grows by at most
+so much area when it is stretched in one direction. We prove them by slicing along horizontal
 lines (Fubini) in coordinates where the stretching direction is `(1, 0)`, and then transport them
 to an arbitrary direction `v` by a linear map of determinant one.
 
@@ -525,10 +519,8 @@ to an arbitrary direction `v` by a linear map of determinant one.
   `area(conv(K ∪ {x + v})) ≤ area K + ½ width_{det(v,·)} K`.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
 open MeasureTheory Set
-open scoped Pointwise
 
 /-- Horizontal sections of a convex set are intervals. -/
 lemma section_ordConnected {K : Set (ℝ × ℝ)} (hK : Convex ℝ K) (y : ℝ) :
@@ -621,6 +613,13 @@ theorem volume_add_segment_e1_le {K : Set (ℝ × ℝ)} (hK : Convex ℝ K) (hKc
 noncomputable def tent (lo hi : ℝ) (y : ℝ) : ℝ :=
   if 0 ≤ y ∧ y ≤ hi then 1 - y / hi else if lo ≤ y ∧ y < 0 then 1 - y / lo else 0
 
+lemma lintegral_ofReal_Icc {a b : ℝ} {f : ℝ → ℝ} (hab : a ≤ b) (hf : Continuous f)
+    (hnn : ∀ y ∈ Icc a b, 0 ≤ f y) (hint : ∫ y in a..b, f y = (b - a) / 2) :
+    ∫⁻ y in Icc a b, ENNReal.ofReal (f y) = ENNReal.ofReal ((b - a) / 2) := by
+  rw [← ofReal_integral_eq_lintegral_ofReal hf.integrableOn_Icc
+      (by filter_upwards [ae_restrict_mem measurableSet_Icc] with y hy; exact hnn y hy),
+    integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le hab, hint]
+
 lemma lintegral_tent_eq {lo hi : ℝ} (hlo : lo ≤ 0) (hhi : 0 ≤ hi) :
     ∫⁻ y, ENNReal.ofReal (tent lo hi y) = ENNReal.ofReal ((hi - lo) / 2) := by
   classical
@@ -637,43 +636,31 @@ lemma lintegral_tent_eq {lo hi : ℝ} (hlo : lo ≤ 0) (hhi : 0 ≤ hi) :
       measurableSet_Icc).aemeasurable,
     lintegral_indicator measurableSet_Icc, lintegral_indicator measurableSet_Ico]
   have I1 : ∫⁻ y in Icc 0 hi, ENNReal.ofReal (1 - y / hi) = ENNReal.ofReal (hi / 2) := by
-    rw [← ofReal_integral_eq_lintegral_ofReal]
-    · congr 1
-      rw [integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le hhi]
+    refine (lintegral_ofReal_Icc hhi (by fun_prop) ?_ ?_).trans (by simp)
+    · intro y hy
       rcases hhi.eq_or_lt with h0 | h0
+      · subst h0; simp
+      · have : y / hi ≤ 1 := (div_le_one h0).mpr hy.2; linarith
+    · rcases hhi.eq_or_lt with h0 | h0
       · subst h0; simp
       · simp only [intervalIntegral.integral_sub intervalIntegrable_const
           (intervalIntegral.intervalIntegrable_id.div_const _), intervalIntegral.integral_const,
           intervalIntegral.integral_div, integral_id]
-        field_simp
-        ring
-    · exact (by fun_prop : Continuous fun y : ℝ => 1 - y / hi).integrableOn_Icc
-    · filter_upwards [ae_restrict_mem measurableSet_Icc] with y hy
-      rcases hhi.eq_or_lt with h0 | h0
-      · subst h0; simp
-      · have : y / hi ≤ 1 := (div_le_one h0).mpr hy.2
-        simp only [Pi.zero_apply]; linarith
+        field_simp; ring
   have I2 : ∫⁻ y in Ico lo 0, ENNReal.ofReal (1 - y / lo) = ENNReal.ofReal (-lo / 2) := by
-    rw [← ofReal_integral_eq_lintegral_ofReal]
-    · congr 1
-      rw [integral_Ico_eq_integral_Ioo, ← integral_Ioc_eq_integral_Ioo,
-        ← intervalIntegral.integral_of_le hlo]
+    rw [setLIntegral_congr (Ico_ae_eq_Icc (μ := volume))]
+    refine (lintegral_ofReal_Icc hlo (by fun_prop) ?_ ?_).trans (by ring_nf)
+    · intro y hy
       rcases hlo.eq_or_lt with h0 | h0
+      · subst h0; simp
+      · have : y / lo ≤ 1 := by rw [div_le_one_of_neg h0]; exact hy.1
+        linarith
+    · rcases hlo.eq_or_lt with h0 | h0
       · subst h0; simp
       · simp only [intervalIntegral.integral_sub intervalIntegrable_const
           (intervalIntegral.intervalIntegrable_id.div_const _), intervalIntegral.integral_const,
           intervalIntegral.integral_div, integral_id]
-        have hne : lo ≠ 0 := h0.ne
-        field_simp
-        ring
-    · exact ((by fun_prop : Continuous fun y : ℝ => 1 - y / lo).integrableOn_Icc).mono_set
-        Ico_subset_Icc_self
-    · filter_upwards [ae_restrict_mem measurableSet_Ico] with y hy
-      rcases hlo.eq_or_lt with h0 | h0
-      · subst h0; simp at hy
-      · have : y / lo ≤ 1 := by
-          rw [div_le_one_of_neg h0]; exact hy.1
-        simp only [Pi.zero_apply]; linarith
+        field_simp [h0.ne]; ring
   rw [I1, I2, ← ENNReal.ofReal_add (by linarith) (by linarith)]
   congr 1
   ring
@@ -719,7 +706,6 @@ theorem volume_convexHull_insert_e1_le {K : Set (ℝ × ℝ)} (hK : Convex ℝ K
   · gcongr
     exact (lintegral_tent_eq hlo hhi).le
 
-end OMA.S_oeis_a399934_c2
 
 /-!
 # Arbitrary directions
@@ -731,10 +717,7 @@ the horizontal inequalities of `PolyhexHull.Slicing` to every direction.
 All convex sets here are convex hulls of finite sets, which keeps compactness trivial.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 variable {v : ℝ × ℝ}
 
@@ -830,8 +813,6 @@ theorem volume_convexHull_insert_le {F : Set (ℝ × ℝ)} (hF : F.Finite) (hv :
     (align v).toAffineMap.comp (AffineMap.id ℝ (ℝ × ℝ) - AffineMap.const ℝ (ℝ × ℝ) x)
   have hTA : ⇑TA = T := by
     funext p; simp [TA, hT]
-  have hcont : Continuous T := by
-    rw [hT]; exact (LinearMap.continuous_of_finiteDimensional _).comp (continuous_sub_right x)
   have hdet : ∀ p, (T p).2 = det2 v p - det2 v x := by
     intro p; simp [hT, det2]
   have hK : T '' convexHull ℝ F = convexHull ℝ (T '' F) := by
@@ -840,12 +821,7 @@ theorem volume_convexHull_insert_le {F : Set (ℝ × ℝ)} (hF : F.Finite) (hv :
       = convexHull ℝ (insert ((1 : ℝ), (0 : ℝ)) (convexHull ℝ (T '' F))) := by
     rw [← hTA, AffineMap.image_convexHull, image_insert_eq, hTA]
     have h1 : T (x + v) = ((1 : ℝ), (0 : ℝ)) := by simp [hT, align_self hv]
-    rw [h1]
-    apply Subset.antisymm
-    · exact convexHull_mono (insert_subset_insert (subset_convexHull ℝ _))
-    · refine convexHull_min (insert_subset_iff.mpr ⟨subset_convexHull ℝ _ (mem_insert _ _), ?_⟩)
-        (convex_convexHull ℝ _)
-      exact convexHull_mono (subset_insert _ _)
+    rw [h1, insert_eq, insert_eq, convexHull_convexHull_union_right, ← insert_eq]
   have hfin : (T '' F).Finite := hF.image T
   rw [← volume_image_affine hv x, ← volume_image_affine hv x (convexHull ℝ F)]
   change volume (T '' _) ≤ volume (T '' _) + _
@@ -864,17 +840,10 @@ theorem volume_convexHull_insert_le {F : Set (ℝ × ℝ)} (hF : F.Finite) (hv :
   · convert this using 3
     ring
   · have hfin' : (insert ((1 : ℝ), (0 : ℝ)) (T '' F)).Finite := hfin.insert _
-    have : convexHull ℝ (insert ((1 : ℝ), (0 : ℝ)) (convexHull ℝ (T '' F)))
-        = convexHull ℝ (insert ((1 : ℝ), (0 : ℝ)) (T '' F)) := by
-      apply Subset.antisymm
-      · refine convexHull_min (insert_subset_iff.mpr ⟨subset_convexHull ℝ _ (mem_insert _ _), ?_⟩)
-          (convex_convexHull ℝ _)
-        exact convexHull_mono (subset_insert _ _)
-      · exact convexHull_mono (insert_subset_insert (subset_convexHull ℝ _))
-    rw [this]
+    simp only [insert_eq]
+    rw [convexHull_convexHull_union_right, ← insert_eq]
     exact (hfin'.isCompact_convexHull ℝ).isClosed.measurableSet
 
-end OMA.S_oeis_a399934_c2
 
 /-!
 # Area of the hull of the centres
@@ -885,10 +854,8 @@ number of earlier tree edges not parallel to `v`. Summing gives
 `area(conv centres) ≤ (ab + bc + ca) / 2`.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
 open MeasureTheory Set Finset
-open scoped Pointwise
 
 namespace Growth
 
@@ -1055,6 +1022,11 @@ end Growth
 
 end OMA.S_oeis_a399934_c2
 
+namespace OMA.S_oeis_a399934_c2
+
+open MeasureTheory Set
+open scoped Pointwise
+
 /-!
 # The hexagon as a zonotope
 
@@ -1062,10 +1034,7 @@ The central cell is `z + [0, g₁] + [0, g₂] + [0, g₃]` with `z = (-1/3, -1/
 `g₂ = (1/3, 1/3)` and `g₃ = (-1/3, 2/3)`.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 noncomputable def z0 : ℝ × ℝ := (-1/3, -1/3)
 noncomputable def g1 : ℝ × ℝ := (2/3, -1/3)
@@ -1131,7 +1100,12 @@ lemma hexagon_eq_zonotope :
 
 lemma convex_hexagon : Convex ℝ hexagon := convex_convexHull ℝ _
 
+
 end OMA.S_oeis_a399934_c2
+
+namespace OMA.S_oeis_a399934_c2
+
+open Finset
 
 /-!
 # Widths of a set of cells
@@ -1142,9 +1116,7 @@ widths. These depend on `S` alone, and for any growth order they are computed fr
 extremal cells.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open Finset
 
 /-- The largest value of `form k` on `S` (zero for the empty set). -/
 def hiF (k : Fin 3) (S : Finset Cell) : ℤ := if h : S.Nonempty then S.sup' h (form k) else 0
@@ -1192,43 +1164,21 @@ variable {S : Finset Cell} (g : Growth S)
 def IsExt (M N : Fin 3 → ℕ) : Prop :=
   ∀ k, M k ≤ g.s ∧ N k ≤ g.s ∧ form k (g.pt (M k)) = hiF k S ∧ form k (g.pt (N k)) = loF k S
 
-/-- Extremal indices exist, and the minimiser of one chosen form may be prescribed. -/
-lemma exists_ext (k₀ : Fin 3) (n₀ : ℕ) (hn₀ : n₀ ≤ g.s)
-    (hmin : ∀ i ≤ g.s, form k₀ (g.pt n₀) ≤ form k₀ (g.pt i)) :
-    ∃ M N : Fin 3 → ℕ, g.IsExt M N ∧ N k₀ = n₀ := by
+lemma exists_ext' : ∃ M N : Fin 3 → ℕ, g.IsExt M N := by
   classical
   have hne : (range (g.s + 1)).Nonempty := ⟨0, by simp⟩
-  have hmax := fun k : Fin 3 => exists_max_image _ (fun i => form k (g.pt i)) hne
-  have hmn := fun k : Fin 3 => exists_min_image _ (fun i => form k (g.pt i)) hne
-  choose M hMr hM using hmax
-  choose N hNr hN using hmn
-  have hall : ∀ k (j : ℕ), j ≤ g.s → (∀ i ≤ g.s, form k (g.pt i) ≤ form k (g.pt j)) →
-      form k (g.pt j) = hiF k S := fun k j hj h => by
-    refine (hiF_eq (g.pt_mem hj) fun d hd => ?_).symm
-    obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
-    exact h i hi
-  have hall' : ∀ k (j : ℕ), j ≤ g.s → (∀ i ≤ g.s, form k (g.pt j) ≤ form k (g.pt i)) →
-      form k (g.pt j) = loF k S := fun k j hj h => by
-    refine (loF_eq (g.pt_mem hj) fun d hd => ?_).symm
-    obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
-    exact h i hi
-  refine ⟨M, Function.update N k₀ n₀, fun k => ?_, by simp⟩
+  choose M hMr hM using fun k : Fin 3 => exists_max_image _ (fun i => form k (g.pt i)) hne
+  choose N hNr hN using fun k : Fin 3 => exists_min_image _ (fun i => form k (g.pt i)) hne
+  refine ⟨M, N, fun k => ?_⟩
   have hMs : M k ≤ g.s := by have := hMr k; simp at this; omega
   have hNs : N k ≤ g.s := by have := hNr k; simp at this; omega
-  refine ⟨hMs, ?_, hall k _ hMs fun i hi => hM k i (by simp; omega), ?_⟩
-  · by_cases h : k = k₀
-    · subst h; simpa using hn₀
-    · simpa [h] using hNs
-  · by_cases h : k = k₀
-    · subst h; simpa using hall' k n₀ hn₀ hmin
-    · simpa [h] using hall' k _ hNs fun i hi => hN k i (by simp; omega)
-
-lemma exists_ext' : ∃ M N : Fin 3 → ℕ, g.IsExt M N := by
-  have hne : (range (g.s + 1)).Nonempty := ⟨0, by simp⟩
-  obtain ⟨n₀, hn₀r, hn₀⟩ := exists_min_image _ (fun i => form 0 (g.pt i)) hne
-  obtain ⟨M, N, h, -⟩ := g.exists_ext 0 n₀ (by simp at hn₀r; omega)
-    (fun i hi => hn₀ i (by simp; omega))
-  exact ⟨M, N, h⟩
+  refine ⟨hMs, hNs, ?_, ?_⟩
+  · refine (hiF_eq (g.pt_mem hMs) fun d hd => ?_).symm
+    obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
+    exact hM k i (by simp; omega)
+  · refine (loF_eq (g.pt_mem hNs) fun d hd => ?_).symm
+    obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
+    exact hN k i (by simp; omega)
 
 lemma Wsum_eq {M N : Fin 3 → ℕ} (h : g.IsExt M N) :
     Wsum S = ∑ k, (form k (g.pt (M k)) - form k (g.pt (N k))) := by
@@ -1245,6 +1195,11 @@ end Growth
 
 end OMA.S_oeis_a399934_c2
 
+namespace OMA.S_oeis_a399934_c2
+
+open MeasureTheory Set
+open scoped Pointwise
+
 /-!
 # Kurz's hexagon conjecture
 
@@ -1255,10 +1210,7 @@ area is at most `⌊n² + 14n/3 + 1⌋ / 6`.
 We prove the slightly sharper bound `⌈n² + 14n/3⌉ / 6` and deduce Kurz's form.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 /-- The union of translates of the hexagon is the Minkowski sum of centres and hexagon. -/
 lemma region_eq (S : Finset Cell) :
@@ -1299,14 +1251,7 @@ theorem volume_hull_le_widths {S : Finset Cell} (g : Growth S) :
     volume (convexHull ℝ (region S)) ≤ ENNReal.ofReal
       ((g.pairs g.s : ℝ) / 2 + 1 + (Wsum S : ℝ) / 3) := by
   classical
-  -- extremal cells for the three forms
-  have hne : (Finset.range (g.s + 1)).Nonempty := ⟨0, by simp⟩
-  have hmax := fun k : Fin 3 => Finset.exists_max_image _ (fun i => form k (g.pt i)) hne
-  have hmin := fun k : Fin 3 => Finset.exists_min_image _ (fun i => form k (g.pt i)) hne
-  choose M hMr hM using hmax
-  choose N hNr hN using hmin
-  have hMs : ∀ k, M k ≤ g.s := fun k => by have := hMr k; simp at this; omega
-  have hNs : ∀ k, N k ≤ g.s := fun k => by have := hNr k; simp at this; omega
+  obtain ⟨M, N, hext⟩ := g.exists_ext'
   set A : Fin 3 → ℝ := fun k => form k (g.pt (M k))
   set B : Fin 3 → ℝ := fun k => form k (g.pt (N k))
   set C : Set (ℝ × ℝ) := (fun c => toPlane c) '' (S : Set Cell)
@@ -1320,13 +1265,14 @@ theorem volume_hull_le_widths {S : Finset Cell} (g : Growth S) :
     · rintro ⟨i, hi, rfl⟩
       exact ⟨g.pt i, g.pt_mem hi, rfl⟩
   have hCfin : C.Finite := (S.finite_toSet).image _
-  -- bounds of the three forms on the centres
   have hform : ∀ k, ∀ c ∈ S, (B k : ℝ) ≤ form k c ∧ (form k c : ℝ) ≤ A k := by
     intro k c hc
-    obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hc
-    have hi' : i ∈ Finset.range (g.s + 1) := by simp; omega
+    have hlo := loF_le (k := k) hc
+    have hhi := le_hiF (k := k) hc
+    rw [← (hext k).2.2.2] at hlo
+    rw [← (hext k).2.2.1] at hhi
     simp only [A, B]
-    exact ⟨by exact_mod_cast hN k i hi', by exact_mod_cast hM k i hi'⟩
+    exact ⟨by exact_mod_cast hlo, by exact_mod_cast hhi⟩
   -- the three stages
   set F0 : Set (ℝ × ℝ) := C + {z0}
   set F1 : Set (ℝ × ℝ) := F0 + {0, g1}
@@ -1359,9 +1305,9 @@ theorem volume_hull_le_widths {S : Finset Cell} (g : Growth S) :
   have hb2 := det_bounds_add_pair (u := g2)
     (det_bounds_add_pair (u := g1) hb2' (by simp [det2, g1, g3]; norm_num))
     (by simp [det2, g2, g3]; norm_num)
-  have hg1 : g1 ≠ 0 := by simp [g1, Prod.ext_iff]
-  have hg2 : g2 ≠ 0 := by simp [g2, Prod.ext_iff]
-  have hg3 : g3 ≠ 0 := by simp [g3, Prod.ext_iff]
+  have hg1 : g1 ≠ 0 := by simp [g1]
+  have hg2 : g2 ≠ 0 := by simp [g2]
+  have hg3 : g3 ≠ 0 := by simp [g3]
   -- rewrite the hull as a sum of segments
   have hhull : convexHull ℝ (region S)
       = convexHull ℝ F2 + segment ℝ 0 g3 := by
@@ -1378,14 +1324,6 @@ theorem volume_hull_le_widths {S : Finset Cell} (g : Growth S) :
     rw [convexHull_add, convexHull_singleton, volume_add_singleton]
   have harea := g.volume_hull_pts_le g.s le_rfl
   rw [← hC] at harea
-  -- widths
-  have hext : g.IsExt M N := fun k => by
-    refine ⟨hMs k, hNs k, (hiF_eq (g.pt_mem (hMs k)) fun d hd => ?_).symm,
-      (loF_eq (g.pt_mem (hNs k)) fun d hd => ?_).symm⟩
-    · obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
-      exact hM k i (by simp; omega)
-    · obtain ⟨i, hi, rfl⟩ := g.mem_iff.mp hd
-      exact hN k i (by simp; omega)
   have hWeq : A 0 - B 0 + (A 1 - B 1) + (A 2 - B 2) = (Wsum S : ℝ) := by
     rw [g.Wsum_eq hext]
     simp only [A, B, Fin.sum_univ_three]
@@ -1462,7 +1400,6 @@ theorem kurz_conjecture_sharp (S : Finset Cell) (hS : IsPolyhex S) :
   push_cast at key ⊢
   linarith
 
-end OMA.S_oeis_a399934_c2
 
 /-!
 # The cell has area one
@@ -1471,10 +1408,7 @@ The upper bound comes from the zonotope form and the segment inequality. For the
 hexagon contains three rhombi of area `1/3` each, which overlap only along segments.
 -/
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 /-- A line `a x + b y = c` with `b ≠ 0` has measure zero. -/
 lemma volume_line {a b c : ℝ} (hb : b ≠ 0) :
@@ -1555,14 +1489,11 @@ theorem volume_hexagon : volume hexagon = 1 := by
   apply le_antisymm
   · -- upper bound through the zonotope form
     have hb0 : ∀ p ∈ ({z0} : Set (ℝ × ℝ)), -1/3 ≤ det2 g1 p ∧ det2 g1 p ≤ -1/3 := by
-      intro p hp; rw [mem_singleton_iff] at hp; subst hp
-      simp [det2, g1, z0]; norm_num
+      rintro _ rfl; simp [det2, g1, z0]; norm_num
     have hb1' : ∀ p ∈ ({z0} : Set (ℝ × ℝ)), 0 ≤ det2 g2 p ∧ det2 g2 p ≤ 0 := by
-      intro p hp; rw [mem_singleton_iff] at hp; subst hp
-      simp [det2, g2, z0]
+      rintro _ rfl; simp [det2, g2, z0]
     have hb2' : ∀ p ∈ ({z0} : Set (ℝ × ℝ)), 1/3 ≤ det2 g3 p ∧ det2 g3 p ≤ 1/3 := by
-      intro p hp; rw [mem_singleton_iff] at hp; subst hp
-      simp [det2, g3, z0]; norm_num
+      rintro _ rfl; simp [det2, g3, z0]; norm_num
     have hb1 := det_bounds_add_pair (u := g1) hb1' (by simp [det2, g1, g2]; norm_num)
     have hb2 := det_bounds_add_pair (u := g2)
       (det_bounds_add_pair (u := g1) hb2' (by simp [det2, g1, g3]; norm_num))
@@ -1589,57 +1520,41 @@ theorem volume_hexagon : volume hexagon = 1 := by
     rw [← ENNReal.ofReal_add (by norm_num) (by norm_num),
       ← ENNReal.ofReal_add (by norm_num) (by norm_num)]
     norm_num
-  · -- lower bound through three rhombi
-    have hz : ∀ s t u : ℝ, s ∈ Icc (0 : ℝ) 1 → t ∈ Icc (0 : ℝ) 1 → u ∈ Icc (0 : ℝ) 1 →
-        z0 + s • g1 + t • g2 + u • g3 ∈ hexagon := by
-      intro s t u hs ht hu
+  · have hz : ∀ s t u : ℝ, s ∈ Icc (0 : ℝ) 1 → t ∈ Icc (0 : ℝ) 1 → u ∈ Icc (0 : ℝ) 1 →
+        z0 + s • g1 + t • g2 + u • g3 ∈ hexagon := fun s t u hs ht hu => by
       rw [hexagon_eq_zonotope]
       exact add_mem_add (add_mem_add (add_mem_add (mem_singleton _) (smul_mem_segment hs _))
         (smul_mem_segment ht _)) (smul_mem_segment hu _)
-    have I01 : (0 : ℝ) ∈ Icc (0 : ℝ) 1 := ⟨le_rfl, zero_le_one⟩
-    have I11 : (1 : ℝ) ∈ Icc (0 : ℝ) 1 := ⟨zero_le_one, le_rfl⟩
     have h12 : rhombus z0 g1 g2 ⊆ hexagon := rhombus_subset_hexagon fun s t hs ht => by
-      simpa using hz s t 0 hs ht I01
+      simpa using hz s t 0 hs ht ⟨le_rfl, zero_le_one⟩
     have h23 : rhombus z0 g2 g3 ⊆ hexagon := rhombus_subset_hexagon fun s t hs ht => by
-      simpa using hz 0 s t I01 hs ht
+      simpa using hz 0 s t ⟨le_rfl, zero_le_one⟩ hs ht
     have h13 : rhombus (z0 + g2) g1 g3 ⊆ hexagon := rhombus_subset_hexagon fun s t hs ht => by
-      have := hz s 1 t hs I11 ht
-      convert this using 1; simp; abel
-    have n1 : volume (rhombus z0 g1 g2 ∩ rhombus z0 g2 g3) = 0 := by
-      refine measure_mono_null (fun p hp => ?_) (volume_line (a := 1) (b := -1) (c := 0)
-        (by norm_num))
-      have := rhombus12_coords hp.1; have := rhombus23_coords hp.2
-      simp only [mem_ofPred_eq]; linarith
-    have n2 : volume (rhombus z0 g1 g2 ∩ rhombus (z0 + g2) g1 g3) = 0 := by
-      refine measure_mono_null (fun p hp => ?_) (volume_line (a := 1) (b := 2) (c := 0)
-        (by norm_num))
-      have := rhombus12_coords hp.1; have := rhombus13_coords hp.2
-      simp only [mem_ofPred_eq]; linarith
-    have n3 : volume (rhombus z0 g2 g3 ∩ rhombus (z0 + g2) g1 g3) = 0 := by
-      refine measure_mono_null (fun p hp => ?_) (volume_line (a := 2) (b := 1) (c := 0)
-        (by norm_num))
-      have := rhombus23_coords hp.1; have := rhombus13_coords hp.2
-      simp only [mem_ofPred_eq]; linarith
+      convert hz s 1 t hs ⟨zero_le_one, le_rfl⟩ ht using 1; simp; abel
+    have n1 : volume (rhombus z0 g1 g2 ∩ rhombus z0 g2 g3) = 0 :=
+      measure_mono_null (fun p hp => by
+        have := rhombus12_coords hp.1; have := rhombus23_coords hp.2
+        simp only [mem_ofPred_eq]; linarith) (volume_line (a := 1) (b := -1) (c := 0) (by norm_num))
+    have n2 : volume (rhombus z0 g1 g2 ∩ rhombus (z0 + g2) g1 g3) = 0 :=
+      measure_mono_null (fun p hp => by
+        have := rhombus12_coords hp.1; have := rhombus13_coords hp.2
+        simp only [mem_ofPred_eq]; linarith) (volume_line (a := 1) (b := 2) (c := 0) (by norm_num))
+    have n3 : volume (rhombus z0 g2 g3 ∩ rhombus (z0 + g2) g1 g3) = 0 :=
+      measure_mono_null (fun p hp => by
+        have := rhombus23_coords hp.1; have := rhombus13_coords hp.2
+        simp only [mem_ofPred_eq]; linarith) (volume_line (a := 2) (b := 1) (c := 0) (by norm_num))
     have hunion : volume (rhombus z0 g1 g2 ∪ rhombus z0 g2 g3 ∪ rhombus (z0 + g2) g1 g3) = 1 := by
       rw [measure_union₀ (isCompact_rhombus _ _ _).isClosed.measurableSet.nullMeasurableSet,
         measure_union₀ (isCompact_rhombus _ _ _).isClosed.measurableSet.nullMeasurableSet n1,
         volume_rhombus, volume_rhombus, volume_rhombus]
       · rw [← ENNReal.ofReal_add (abs_nonneg _) (abs_nonneg _),
           ← ENNReal.ofReal_add (by positivity) (abs_nonneg _)]
-        simp [g1, g2, g3]
-        norm_num
-      · refine measure_mono_null ?_ ((measure_union_null n2 n3))
-        rw [union_inter_distrib_right]
-    calc (1 : ENNReal) = volume (rhombus z0 g1 g2 ∪ rhombus z0 g2 g3 ∪ rhombus (z0 + g2) g1 g3) :=
-          hunion.symm
-      _ ≤ volume hexagon := measure_mono (union_subset (union_subset h12 h23) h13)
+        simp [g1, g2, g3]; norm_num
+      · exact measure_mono_null (by rw [union_inter_distrib_right]) (measure_union_null n2 n3)
+    exact hunion ▸ measure_mono (union_subset (union_subset h12 h23) h13)
 
-end OMA.S_oeis_a399934_c2
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 lemma sqrt3_pos : 0 < Real.sqrt 3 := Real.sqrt_pos.mpr (by norm_num)
 
@@ -1665,12 +1580,8 @@ lemma hull_euclid (S : Finset Cell) :
   rw [← LinearMap.image_convexHull, Measure.addHaar_image_linearMap, euclid_det]
   simp
 
-end OMA.S_oeis_a399934_c2
 
-namespace OMA.S_oeis_a399934_c2
 
-open MeasureTheory Set
-open scoped Pointwise
 
 /-! ## 下界所需的两个切片估计 -/
 
@@ -1788,41 +1699,31 @@ lemma four_corners {K : Set (ℝ × ℝ)} (hc : Convex ℝ K) (hk : IsCompact K)
     (hO : (0 : ℝ × ℝ) ∈ K) (hB : (0, a) ∈ K) (hC : (b, a) ∈ K)
     (hD : (b + c, a - c) ∈ K) :
     ENNReal.ofReal ((a*b + b*c + c*a)/2 + 1 + (a+b+c) + b/3) ≤ volume (K + hexagon) := by
-  have hdiag := diagonal_lower hc hk hO hC hD hB
-    (by simp only [det2]; nlinarith) (by simp [det2]; positivity)
   have harea : ENNReal.ofReal ((a*b + b*c + c*a)/2) ≤ volume K := by
-    convert hdiag using 2
-    simp only [det2]
-    ring
+    convert diagonal_lower hc hk hO hC hD hB (by simp only [det2]; nlinarith)
+      (by simp [det2]; positivity) using 2
+    simp only [det2]; ring
   let K₁ := K + segment ℝ 0 g1
   let K₂ := K₁ + segment ℝ 0 g2
   have hc₁ : Convex ℝ K₁ := hc.add (convex_segment _ _)
   have hc₂ : Convex ℝ K₂ := hc₁.add (convex_segment _ _)
   have hk₁ : IsCompact K₁ := hk.add (compact_segment_zero _)
   have hk₂ : IsCompact K₂ := hk₁.add (compact_segment_zero _)
-  have hD₁ : (b+c, a-c) + g1 ∈ K₁ := add_mem_add hD (right_mem_segment ℝ _ _)
-  have hB₁ : (0, a) + (0 : ℝ × ℝ) ∈ K₁ := add_mem_add hB (left_mem_segment ℝ _ _)
-  have hD₂ : (b+c, a-c) + g1 + g2 ∈ K₂ := add_mem_add hD₁ (right_mem_segment ℝ _ _)
-  have hO₁ : (0 : ℝ × ℝ) + 0 ∈ K₁ := add_mem_add hO (left_mem_segment ℝ _ _)
-  have hO₂ : (0 : ℝ × ℝ) + 0 + 0 ∈ K₂ := add_mem_add hO₁ (left_mem_segment ℝ _ _)
   have h₁ : volume K + ENNReal.ofReal ((2*a+b)/3) ≤ volume K₁ := by
-    have h := stretch_lower hc hk (v := g1) (by simp [g1, Prod.ext_iff]) hO hC
-    rw [show det2 g1 (b,a) - det2 g1 0 = (2*a+b)/3 by simp [det2, g1]; ring] at h
-    exact h
+    convert stretch_lower hc hk (v := g1) (by simp [g1, Prod.ext_iff]) hO hC using 2
+    simp [det2, g1]; ring
   have h₂ : volume K₁ + ENNReal.ofReal ((b+2*c+1)/3) ≤ volume K₂ := by
-    have h := stretch_lower hc₁ hk₁ (v := g2) (by simp [g2, Prod.ext_iff]) hD₁ hB₁
-    rw [show det2 g2 ((0,a) + (0 : ℝ × ℝ)) - det2 g2 ((b+c, a-c) + g1) =
-        (b+2*c+1)/3 by simp [det2, g1, g2]; ring] at h
-    exact h
+    convert stretch_lower hc₁ hk₁ (v := g2) (by simp [g2, Prod.ext_iff])
+      (add_mem_add hD (right_mem_segment ℝ _ _))
+      (add_mem_add hB (left_mem_segment ℝ _ _)) using 2
+    simp [det2, g1, g2]; ring
   have h₃ : volume K₂ + ENNReal.ofReal ((a+2*b+c+2)/3) ≤ volume (K₂ + segment ℝ 0 g3) := by
-    have h := stretch_lower hc₂ hk₂ (v := g3) (by simp [g3, Prod.ext_iff]) hD₂ hO₂
-    rw [show det2 g3 ((0 : ℝ × ℝ) + 0 + 0) - det2 g3 ((b+c, a-c) + g1 + g2) =
-        (a+2*b+c+2)/3 by simp [det2, g1, g2, g3]; ring] at h
-    exact h
+    convert stretch_lower hc₂ hk₂ (v := g3) (by simp [g3, Prod.ext_iff])
+      (add_mem_add (add_mem_add hD (right_mem_segment ℝ _ _)) (right_mem_segment ℝ _ _))
+      (add_mem_add (add_mem_add hO (left_mem_segment ℝ _ _)) (left_mem_segment ℝ _ _)) using 2
+    simp [det2, g1, g2, g3]; ring
   have hh : K + hexagon = (K₂ + segment ℝ 0 g3) + {z0} := by
-    unfold K₂ K₁
-    rw [hexagon_eq_zonotope]
-    ac_rfl
+    unfold K₂ K₁; rw [hexagon_eq_zonotope]; ac_rfl
   rw [hh, volume_add_singleton, show (a*b + b*c + c*a)/2 + 1 + (a+b+c) + b/3 =
       (a*b + b*c + c*a)/2 + (2*a+b)/3 + (b+2*c+1)/3 + (a+2*b+c+2)/3 by ring,
     ENNReal.ofReal_add (by positivity) (by positivity),
@@ -1951,6 +1852,7 @@ lemma balanced (n : ℕ) (hn : 1 ≤ n) :
     unfold L
     push_cast
     ring
+
 
 end OMA.S_oeis_a399934_c2
 

@@ -1,38 +1,37 @@
 import OMAStatements.S_oeis_a345370_c2
-import Mathlib.Init
+import Mathlib
 
-open OMA.S_oeis_a345370_c2
+/-!
+The four corners are pairwise distinct by the row, column and diagonal
+conditions. For order four we verify an explicit array.
+-/
 
-private def fourth (i j : Fin 4) : Fin 4 :=
-  let rows : List (List (Fin 4)) := [[0,1,2,3],[2,3,0,1],[3,2,1,0],[1,0,3,2]]
-  (rows.getD i.val []).getD j.val 0
-
-private theorem noTwo (f : Square 2) (h : diagonal f) : False := by
-  have h01 : (0 : Fin 2) ≠ 1 := by decide
-  have a : f 0 0 ≠ f 0 1 := fun e => h01 (h.1 0 0 1 e)
-  have b : f 0 0 ≠ f 1 1 := fun e => h01 (h.2.2.1 0 1 e)
-  have c : f 0 1 ≠ f 1 1 := fun e => h01 (h.2.1 1 0 1 e)
-  omega
-
-private theorem noThree (f : Square 3) (h : diagonal f) : False := by
-  have h01 : (0 : Fin 3) ≠ 1 := by decide
-  have h02 : (0 : Fin 3) ≠ 2 := by decide
-  have h12 : (1 : Fin 3) ≠ 2 := by decide
-  have a : f 0 0 ≠ f 1 1 := fun e => h01 (h.2.2.1 0 1 e)
-  have b : f 0 1 ≠ f 1 1 := fun e => h01 (h.2.1 1 0 1 e)
-  have c : f 0 2 ≠ f 1 1 := fun e => h01 (h.2.2.2 0 1 e)
-  have d : f 0 0 ≠ f 0 1 := fun e => h01 (h.1 0 0 1 e)
-  have e : f 0 0 ≠ f 0 2 := fun g => h02 (h.1 0 0 2 g)
-  have g : f 0 1 ≠ f 0 2 := fun t => h12 (h.1 0 1 2 t)
-  omega
-
+open OMA.S_oeis_a345370_c2 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a345370_c2.main := by
-  refine ⟨⟨fun _ _ => 0,?_⟩,⟨fourth,?_⟩,?_,?_⟩
+  have corners {n : ℕ} (f : Square n) (h : diagonal f)
+      (i j : Fin n) (hne : i ≠ j) (hi : Fin.rev i = j) (hj : Fin.rev j = i) :
+      4 ≤ n := by
+    have hab : f i i ≠ f i j := fun e => hne (h.1 i i j e)
+    have hac : f i i ≠ f j i := fun e => hne (h.2.1 i i j e)
+    have had : f i i ≠ f j j := fun e => hne (h.2.2.1 i j e)
+    have hbc : f i j ≠ f j i := by
+      intro e
+      apply hne
+      apply h.2.2.2
+      rwa [hi, hj]
+    have hbd : f i j ≠ f j j := fun e => hne (h.2.1 j i j e)
+    have hcd : f j i ≠ f j j := fun e => hne (h.1 j i j e)
+    have hc : ({f i i, f i j, f j i, f j j} : Finset (Fin n)).card = 4 := by
+      simp [hab, hac, had, hbc, hbd, hcd]
+    simpa [hc] using (Finset.card_le_univ ({f i i, f i j, f j i, f j j} : Finset (Fin n)))
+  refine ⟨⟨fun _ _ => 0, ?_⟩, ⟨![![0,1,2,3], ![2,3,0,1], ![3,2,1,0], ![1,0,3,2]], ?_⟩, ?_, ?_⟩
   · unfold diagonal
     decide
   · unfold diagonal
-    decide +kernel
-  · rintro count k ⟨f,h,_⟩
-    exact noTwo f h
-  · rintro count k ⟨f,h,_⟩
-    exact noThree f h
+    decide
+  · rintro _ _ ⟨f, h, _⟩
+    have := corners f h 0 1 (by decide) (by decide) (by decide)
+    omega
+  · rintro _ _ ⟨f, h, _⟩
+    have := corners f h 0 2 (by decide) (by decide) (by decide)
+    omega

@@ -1,131 +1,104 @@
 import OMAReductions.R_wp_values_of_g_k_and_g_k_in_waring_s_problem_R1
-import Mathlib
 
-namespace OMA.WaringElementary
+/-!
+# The elementary part of the Waring table
 
-open OMA.S_wp_values_of_g_k_and_g_k_in_waring_s_problem
+* Every `n` is `[n]` (one first power), and `1` is not an empty sum: `g 1 = G 1 = 1`.
+* Every `n` is a sum of four squares (Lagrange, `Nat.sum_four_squares`), and no `n ≡ 7 (mod 8)`
+  is a sum of at most three squares (squares are `0, 1, 4` mod 8): `g 2 = G 2 = 4`.
+* `G k ≤ g k`: if some `s` works for all `n > 0`, it works for all `n ≥ 1`. If none does, no `s`
+  works for all large `n` either: `s` powers for `n ≥ N` and `n` ones below `N` would give
+  `s + N` for every `n`; so both infima are `sInf ∅ = 0`.
+-/
 
-theorem mono {k s t n : ℕ} (hst : s ≤ t) (h : IsSumOfPowers k s n) : IsSumOfPowers k t n := by
-  obtain ⟨l, hl, hs⟩ := h
-  exact ⟨l, hl.trans hst, hs⟩
-
-/-- `n` is a sum of `n` copies of `1 ^ k`. -/
-theorem ones (k n : ℕ) : IsSumOfPowers k n n :=
-  ⟨List.replicate n 1, by simp, by simp⟩
-
-theorem single (n : ℕ) : IsSumOfPowers 1 1 n :=
-  ⟨[n], by simp, by simp⟩
-
-theorem not_zero {k n : ℕ} (hn : 0 < n) : ¬ IsSumOfPowers k 0 n := by
-  rintro ⟨l, hl, hs⟩
-  rcases l with _ | ⟨a, t⟩
-  · simp only [List.map_nil, List.sum_nil] at hs
+open OMA.S_wp_values_of_g_k_and_g_k_in_waring_s_problem in
+theorem OMA.solution : OMA.R_wp_values_of_g_k_and_g_k_in_waring_s_problem_R1.H1 := by
+  unfold OMA.R_wp_values_of_g_k_and_g_k_in_waring_s_problem_R1.H1
+  have mono : ∀ k s t n, s ≤ t → IsSumOfPowers k s n → IsSumOfPowers k t n :=
+    fun _ _ _ _ h ⟨l, hl, hs⟩ => ⟨l, hl.trans h, hs⟩
+  have ones : ∀ k n, IsSumOfPowers k n n := fun k n => ⟨List.replicate n 1, by simp, by simp⟩
+  have zero : ∀ k n, IsSumOfPowers k 0 n → n = 0 := by
+    rintro k n ⟨l, hl, hs⟩
+    cases l with
+    | nil => simpa using hs.symm
+    | cons a t => simp at hl
+  have single : ∀ n, IsSumOfPowers 1 1 n := fun n => ⟨[n], by simp, by simp⟩
+  have four : ∀ n, IsSumOfPowers 2 4 n := by
+    intro n
+    obtain ⟨a, b, c, d, h⟩ := Nat.sum_four_squares n
+    refine ⟨[a, b, c, d], by simp, ?_⟩
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+    rw [← h]; ring
+  have mod8 : ∀ a b c : ℕ, (a ^ 2 + b ^ 2 + c ^ 2) % 8 ≠ 7 := by
+    intro a b c h
+    have t : ∀ x y z : ZMod 8, x ^ 2 + y ^ 2 + z ^ 2 ≠ 7 := by decide
+    apply t a b c
+    have h' : ((a ^ 2 + b ^ 2 + c ^ 2 : ℕ) : ZMod 8) = ((7 : ℕ) : ZMod 8) :=
+      (ZMod.natCast_eq_natCast_iff' _ _ 8).mpr (by rw [h])
+    push_cast at h'
+    exact h'
+  have three : ∀ n, n % 8 = 7 → ¬ IsSumOfPowers 2 3 n := by
+    rintro n hn ⟨l, hl, hs⟩
+    obtain ⟨a, b, c, habc⟩ : ∃ a b c : ℕ, (l.map (fun x => x ^ 2)).sum = a ^ 2 + b ^ 2 + c ^ 2 := by
+      match l, hl with
+      | [], _ => exact ⟨0, 0, 0, by simp⟩
+      | [a], _ => exact ⟨a, 0, 0, by simp⟩
+      | [a, b], _ => exact ⟨a, b, 0, by simp⟩
+      | [a, b, c], _ => exact ⟨a, b, c, by simp [add_assoc]⟩
+      | _ :: _ :: _ :: _ :: _, h => exact absurd h (by simp)
+    exact mod8 a b c (by rw [← habc, hs]; exact hn)
+  have sInf_eq : ∀ (P : ℕ → Prop) (m : ℕ), (∀ s t, s ≤ t → P s → P t) → P m → ¬ P (m - 1) →
+      1 ≤ m → sInf {s | P s} = m := by
+    intro P m hmono hm hm1 h1
+    apply le_antisymm (Nat.sInf_le hm)
+    apply le_csInf ⟨m, hm⟩
+    intro s hs
+    by_contra hlt
+    push_neg at hlt
+    exact hm1 (hmono s (m - 1) (by omega) hs)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · unfold g
+    apply sInf_eq (fun s => ∀ n : ℕ, 0 < n → IsSumOfPowers 1 s n) 1
+      (fun s t hst hs n hn => mono _ _ _ _ hst (hs n hn)) (fun n _ => single n) _ le_rfl
+    intro h
+    have := zero 1 1 (h 1 one_pos)
     omega
-  · simp only [List.length_cons] at hl
+  · unfold g
+    apply sInf_eq (fun s => ∀ n : ℕ, 0 < n → IsSumOfPowers 2 s n) 4
+      (fun s t hst hs n hn => mono _ _ _ _ hst (hs n hn)) (fun n _ => four n) _ (by norm_num)
+    intro h
+    exact three 7 (by norm_num) (h 7 (by norm_num))
+  · unfold G
+    apply sInf_eq (fun s => ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers 1 s n) 1
+      (fun s t hst ⟨N, hN⟩ => ⟨N, fun n hn => mono _ _ _ _ hst (hN n hn)⟩)
+      ⟨0, fun n _ => single n⟩ _ le_rfl
+    rintro ⟨N, hN⟩
+    have := zero 1 (N + 1) (hN (N + 1) (by omega))
     omega
-
-/-- Lagrange's four square theorem in this language. -/
-theorem four (n : ℕ) : IsSumOfPowers 2 4 n := by
-  obtain ⟨a, b, c, d, h⟩ := Nat.sum_four_squares n
-  refine ⟨[a, b, c, d], by simp, ?_⟩
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-  rw [← h]
-  ring
-
-theorem sq_mod_eight (x : ℕ) : x ^ 2 % 8 = 0 ∨ x ^ 2 % 8 = 1 ∨ x ^ 2 % 8 = 4 := by
-  obtain ⟨m, hm, e⟩ : ∃ m, m < 8 ∧ x % 8 = m := ⟨x % 8, Nat.mod_lt _ (by norm_num), rfl⟩
-  rw [Nat.pow_mod, e]
-  interval_cases m <;> decide
-
-/-- A number congruent to `7` modulo `8` is not a sum of at most three squares. -/
-theorem not_three {n : ℕ} (hn : n % 8 = 7) : ¬ IsSumOfPowers 2 3 n := by
-  rintro ⟨l, hl, hs⟩
-  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨e, t⟩⟩⟩⟩
-  · simp only [List.map_nil, List.sum_nil] at hs
-    omega
-  · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hs
-    have ha := sq_mod_eight a
-    generalize a ^ 2 = A at ha hs
-    omega
-  · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hs
-    have ha := sq_mod_eight a
-    have hb := sq_mod_eight b
-    generalize a ^ 2 = A at ha hs
-    generalize b ^ 2 = B at hb hs
-    omega
-  · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hs
-    have ha := sq_mod_eight a
-    have hb := sq_mod_eight b
-    have hc := sq_mod_eight c
-    generalize a ^ 2 = A at ha hs
-    generalize b ^ 2 = B at hb hs
-    generalize c ^ 2 = C at hc hs
-    omega
-  · simp only [List.length_cons] at hl
-    omega
-
-theorem g_one : g 1 = 1 := by
-  unfold g
-  have h1 : (1 : ℕ) ∈ {s : ℕ | ∀ n : ℕ, 0 < n → IsSumOfPowers 1 s n} := fun n _ => single n
-  apply le_antisymm (Nat.sInf_le h1)
-  apply le_csInf ⟨1, h1⟩
-  intro s hs
-  by_contra hlt
-  have h0 : s = 0 := by omega
-  subst h0
-  exact not_zero (k := 1) (by norm_num : 0 < 1) (hs 1 (by norm_num))
-
-theorem G_one : G 1 = 1 := by
-  unfold G
-  have h1 : (1 : ℕ) ∈ {s : ℕ | ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers 1 s n} :=
-    ⟨0, fun n _ => single n⟩
-  apply le_antisymm (Nat.sInf_le h1)
-  apply le_csInf ⟨1, h1⟩
-  rintro s ⟨N, hN⟩
-  by_contra hlt
-  have h0 : s = 0 := by omega
-  subst h0
-  exact not_zero (k := 1) (by omega : 0 < N + 1) (hN (N + 1) (by omega))
-
-theorem g_two : g 2 = 4 := by
-  unfold g
-  have h4 : (4 : ℕ) ∈ {s : ℕ | ∀ n : ℕ, 0 < n → IsSumOfPowers 2 s n} := fun n _ => four n
-  apply le_antisymm (Nat.sInf_le h4)
-  apply le_csInf ⟨4, h4⟩
-  intro s hs
-  by_contra hlt
-  exact not_three (n := 7) (by norm_num) (mono (by omega) (hs 7 (by norm_num)))
-
-theorem G_two : G 2 = 4 := by
-  unfold G
-  have h4 : (4 : ℕ) ∈ {s : ℕ | ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers 2 s n} :=
-    ⟨0, fun n _ => four n⟩
-  apply le_antisymm (Nat.sInf_le h4)
-  apply le_csInf ⟨4, h4⟩
-  rintro s ⟨N, hN⟩
-  by_contra hlt
-  exact not_three (n := 8 * N + 7) (by omega) (mono (by omega) (hN (8 * N + 7) (by omega)))
-
-/-- `G k ≤ g k`: every `s` that works for all positive integers works eventually, and if some
-`s` works eventually then padding with ones gives an `s` that works for all positive integers. -/
-theorem G_le_g (k : ℕ) : G k ≤ g k := by
-  unfold G g
-  by_cases hne : ({s : ℕ | ∀ n : ℕ, 0 < n → IsSumOfPowers k s n} : Set ℕ).Nonempty
-  · apply Nat.sInf_le
-    have hm := Nat.sInf_mem hne
-    exact ⟨1, fun n hn => hm n (by omega)⟩
-  · have hG : ¬ ({s : ℕ | ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers k s n} : Set ℕ).Nonempty := by
-      rintro ⟨s, N, hN⟩
-      apply hne
-      refine ⟨max s N, fun n _ => ?_⟩
-      by_cases hnN : N ≤ n
-      · exact mono (le_max_left _ _) (hN n hnN)
-      · exact mono (le_of_lt (lt_of_lt_of_le (not_le.mp hnN) (le_max_right _ _))) (ones k n)
-    rw [Set.not_nonempty_iff_eq_empty.mp hG, Nat.sInf_empty]
-    exact Nat.zero_le _
-
-end OMA.WaringElementary
-
-theorem OMA.solution : OMA.R_wp_values_of_g_k_and_g_k_in_waring_s_problem_R1.H1 :=
-  ⟨OMA.WaringElementary.g_one, OMA.WaringElementary.g_two, OMA.WaringElementary.G_one,
-    OMA.WaringElementary.G_two, OMA.WaringElementary.G_le_g⟩
+  · unfold G
+    apply sInf_eq (fun s => ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers 2 s n) 4
+      (fun s t hst ⟨N, hN⟩ => ⟨N, fun n hn => mono _ _ _ _ hst (hN n hn)⟩)
+      ⟨0, fun n _ => four n⟩ _ (by norm_num)
+    rintro ⟨N, hN⟩
+    exact three (8 * N + 7) (by omega) (hN _ (by omega))
+  · intro k
+    unfold G g
+    by_cases hS : ({s | ∀ n : ℕ, 0 < n → IsSumOfPowers k s n} : Set ℕ).Nonempty
+    · have hm := Nat.sInf_mem hS
+      apply Nat.sInf_le
+      exact ⟨1, fun n hn => hm n (by omega)⟩
+    · rw [Set.not_nonempty_iff_eq_empty] at hS
+      rw [hS, Nat.sInf_empty]
+      have hE : ({s | ∃ N : ℕ, ∀ n : ℕ, N ≤ n → IsSumOfPowers k s n} : Set ℕ) = ∅ := by
+        ext s
+        simp only [Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+        rintro ⟨N, hN⟩
+        have hmem : (s + N) ∈ ({s | ∀ n : ℕ, 0 < n → IsSumOfPowers k s n} : Set ℕ) := by
+          simp only [Set.mem_setOf_eq]
+          intro n hn
+          by_cases h : N ≤ n
+          · exact mono _ _ _ _ (by omega) (hN n h)
+          · exact mono _ _ _ _ (by omega) (ones k n)
+        rw [hS] at hmem
+        simp at hmem
+      rw [hE, Nat.sInf_empty]

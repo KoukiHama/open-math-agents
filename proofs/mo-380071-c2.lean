@@ -15,7 +15,15 @@ set, the bounds come from the size of φ near x₀ instead.
 
 open OMA.S_mo_380071_c2
 
+abbrev EN (N : ℕ) := EuclideanSpace ℝ (Fin N)
+
+noncomputable abbrev sd {N : ℕ} :
+    (EN N → ℝ) → EN N → ℝ :=
+  @OMA.S_mo_380071_c2.signedDist N
+
 namespace OMA.P_mo_380071_c2.Parent
+
+open Filter Topology
 
 abbrev E2 := EuclideanSpace ℝ (Fin 2)
 
@@ -72,7 +80,7 @@ lemma X0_0 : X0 0 = 1 := by simp [X0]
 lemma X0_1 : X0 1 = 0 := by simp [X0]
 
 lemma signed_eq (θ : ℝ) :
-    OMA.S_mo_380071_c2.signedDist (fun z => Phi z + θ * Psi z) X0 =
+    signedDist (fun z => Phi z + θ * Psi z) X0 =
       Metric.infDist X0 (frontier (omega (fun z => Phi z + θ * Psi z))) := by
   have hc := F_cont θ
   unfold OMA.S_mo_380071_c2.signedDist
@@ -94,34 +102,23 @@ lemma realq (θ : ℝ) (h0 : 0 < θ) (h1 : θ ≤ 1/100) :
   intro w g
   have hw : 0 < w := by positivity
   have hw1 : w ≤ 1/200 := by simp only [w]; linarith
-  have hfrac : 0 ≤ w / (1 + w) := by positivity
+  have hf3 : w - w ^ 2 ≤ w / (1 + w) := by rw [le_div_iff₀ (by positivity)]; nlinarith
   have hfrac2 : w / (1 + w) ≤ w := by
     rw [div_le_iff₀ (by positivity)]; nlinarith
-  have hfrac3 : w / (1 + w) ≥ w - w ^ 2 := by
-    rw [ge_iff_le, le_div_iff₀ (by positivity)]; nlinarith
-  have hg0 : 0 ≤ g := by
-    simp only [g]; nlinarith
-  have hgle : g ≤ w * (1 + θ) := by
-    simp only [g]; nlinarith
-  refine ⟨hg0, ?_, ?_⟩
-  · have : 1 ≤ Real.sqrt (1 + g) := by
-      rw [Real.one_le_sqrt]; linarith
+  have hg0 : 0 ≤ g := by simp only [g]; nlinarith
+  have hgle : g ≤ w * (1 + θ) := by simp only [g]; nlinarith [hfrac2]
+  have hu0 : 0 ≤ Real.sqrt (1 + g) - 1 := by
+    have : 1 ≤ Real.sqrt (1 + g) := (Real.one_le_sqrt).2 (by linarith); linarith
+  have hu : Real.sqrt (1 + g) - 1 ≤ g / 2 := by
+    have : Real.sqrt (1 + g) ≤ 1 + g / 2 := by rw [Real.sqrt_le_left (by linarith)]; nlinarith
     linarith
-  · have hu0 : 0 ≤ Real.sqrt (1 + g) - 1 := by
-      have : 1 ≤ Real.sqrt (1 + g) := by rw [Real.one_le_sqrt]; linarith
-      linarith
-    have hsq : Real.sqrt (1 + g) ≤ 1 + g / 2 := by
-      rw [Real.sqrt_le_left (by linarith)]; nlinarith
-    have hu : Real.sqrt (1 + g) - 1 ≤ g / 2 := by linarith
-    have hu2 : (Real.sqrt (1 + g) - 1) ^ 2 ≤ (g / 2) ^ 2 := by
-      apply pow_le_pow_left₀ hu0 hu
-    have hg2 : g ^ 2 ≤ (w * (1 + θ)) ^ 2 := pow_le_pow_left₀ hg0 hgle 2
-    have hwθ : w = θ / 2 := rfl
-    have hs : w / (1 + w) ≥ w - w ^ 2 := hfrac3
-    have : θ * (w / (1 + w)) ≥ θ * (w - w ^ 2) := by
-      apply mul_le_mul_of_nonneg_left hs h0.le
-    rw [hwθ] at hs this hg2 ⊢
-    nlinarith [sq_nonneg θ, mul_pos h0 h0, pow_pos h0 3, pow_pos h0 4]
+  refine ⟨hg0, hu0, ?_⟩
+  have hu2 := pow_le_pow_left₀ hu0 hu 2
+  have hg2 := pow_le_pow_left₀ hg0 hgle 2
+  have : θ * (w - w ^ 2) ≤ θ * (w / (1 + w)) := mul_le_mul_of_nonneg_left hf3 h0.le
+  have hwθ : w = θ / 2 := rfl
+  rw [hwθ] at hg2 this ⊢
+  nlinarith [sq_nonneg θ, mul_pos h0 h0, pow_pos h0 3, pow_pos h0 4]
 
 lemma sub_single (p : E2) (δ : ℝ) : (p - EuclideanSpace.single (0 : Fin 2) δ) 0 = p 0 - δ ∧
     (p - EuclideanSpace.single (0 : Fin 2) δ) 1 = p 1 := by
@@ -193,47 +190,28 @@ lemma q_exists (θ : ℝ) (h0 : 0 < θ) (h1 : θ ≤ 1/100) :
 open Filter Topology in
 lemma grad_closure (f : E2 → ℝ) (hf : ContDiff ℝ 1 f) (p : E2) (hp : f p = 0)
     (hne : fderiv ℝ f p ≠ 0) : p ∈ closure {x | 0 < f x} := by
-  have hd : DifferentiableAt ℝ f p := (hf.differentiable one_ne_zero) p
   obtain ⟨v, hv⟩ : ∃ v, fderiv ℝ f p v ≠ 0 := by
     by_contra hcon
     push_neg at hcon
     exact hne (ContinuousLinearMap.ext hcon)
-  obtain ⟨v', hv'⟩ : ∃ v', 0 < fderiv ℝ f p v' := by
-    rcases lt_or_gt_of_ne hv with h | h
-    · exact ⟨-v, by simpa using h⟩
-    · exact ⟨v, h⟩
-  set L := fderiv ℝ f p v' with hL
-  have hline : HasDerivAt (fun t : ℝ => p + t • v') v' 0 := by
-    simpa using ((hasDerivAt_id (0:ℝ)).smul_const v').const_add p
-  have hg : HasDerivAt (fun t : ℝ => f (p + t • v')) L 0 :=
-    hd.hasFDerivAt.comp_hasDerivAt_of_eq 0 hline (by simp)
-  have hslope := hasDerivAt_iff_tendsto_slope_zero.mp hg
-  have hslope2 : Tendsto (fun t : ℝ => t⁻¹ • (f (p + (0 + t) • v') - f (p + (0:ℝ) • v')))
-      (𝓝[>] 0) (𝓝 L) :=
-    hslope.mono_left (nhdsWithin_mono _ (fun t ht => ne_of_gt ht))
-  have hev := hslope2.eventually_const_lt hv'
+  obtain ⟨v', hv'⟩ : ∃ v', 0 < fderiv ℝ f p v' :=
+    (lt_or_gt_of_ne hv).elim (fun h => ⟨-v, by simpa using h⟩) (fun h => ⟨v, h⟩)
+  have hg : HasDerivAt (fun t : ℝ => f (p + t • v')) (fderiv ℝ f p v') 0 :=
+    ((hf.differentiable one_ne_zero) p).hasFDerivAt.comp_hasDerivAt_of_eq 0
+      (by simpa using ((hasDerivAt_id (0:ℝ)).smul_const v').const_add p) (by simp)
+  have hev : ∀ᶠ t in 𝓝[>] (0:ℝ), 0 < f (p + t • v') := by
+    filter_upwards [hg.tendsto_slope_zero_right.eventually_const_lt hv', self_mem_nhdsWithin] with t ht ht0
+    have : 0 < t⁻¹ * f (p + t • v') := by simpa [hp] using ht
+    exact pos_of_mul_pos_right this (inv_nonneg.mpr ht0.le)
   rw [Metric.mem_closure_iff]
   intro ε hε
   have h2 : ∀ᶠ t in 𝓝[>] (0:ℝ), t < ε / (‖v'‖ + 1) :=
     nhdsWithin_le_nhds (Iio_mem_nhds (by positivity))
-  obtain ⟨t, ht1, ht2, ht3⟩ := (hev.and (h2.and self_mem_nhdsWithin)).exists
-  have ht0 : (0:ℝ) < t := ht3
-  refine ⟨p + t • v', ?_, ?_⟩
-  · simp only [Set.mem_setOf_eq]
-    simp only [zero_add, zero_smul, add_zero, hp, sub_zero, smul_eq_mul] at ht1
-    by_contra hcon
-    push_neg at hcon
-    have : t⁻¹ * f (p + t • v') ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (inv_nonneg.mpr ht0.le) hcon
-    linarith
-  · rw [dist_eq_norm]
-    have : ‖p - (p + t • v')‖ = t * ‖v'‖ := by
-      rw [show p - (p + t • v') = -(t • v') by abel, norm_neg, norm_smul, Real.norm_of_nonneg ht0.le]
-    rw [this]
-    have h3 : t * ‖v'‖ ≤ t * (‖v'‖ + 1) := by nlinarith
-    have h4 : t * (‖v'‖ + 1) < ε := by
-      have := (lt_div_iff₀ (by positivity : (0:ℝ) < ‖v'‖ + 1)).mp ht2
-      linarith
-    linarith
+  obtain ⟨t, htp, htε, ht0⟩ := (hev.and (h2.and self_mem_nhdsWithin)).exists
+  refine ⟨p + t • v', htp, ?_⟩
+  rw [dist_eq_norm, show p - (p + t • v') = -(t • v') by abel, norm_neg, norm_smul,
+    Real.norm_of_nonneg ht0.le]
+  nlinarith [norm_nonneg v', (lt_div_iff₀ (by positivity : (0:ℝ) < ‖v'‖ + 1)).mp htε]
 
 lemma Phi_line_val (p e : E2) :
     HasDerivAt (fun t : ℝ => Phi (p + t • e))
@@ -362,7 +340,7 @@ lemma key (θ : ℝ) (h0 : 0 < θ) (h1 : θ ≤ 1 / 100) (y : E2)
 
 theorem part_one :
     ¬ ∀ (N : ℕ), 0 < N →
-      ∀ (φ ψ : EuclideanSpace ℝ (Fin N) → ℝ) (x₀ : EuclideanSpace ℝ (Fin N)),
+      ∀ (φ ψ : EN N → ℝ) (x₀ : EN N),
         ContDiff ℝ 1 φ →
         Bornology.IsBounded (omega φ) →
         (frontier (omega φ)).Nonempty →
@@ -374,7 +352,7 @@ theorem part_one :
         ContDiff ℝ 1 ψ →
         (∃ M : ℝ, ∀ x, |ψ x| < M) →
         ∃ θ₀ : ℝ, 0 < θ₀ ∧
-          ∃ y : ℝ → EuclideanSpace ℝ (Fin N),
+          ∃ y : ℝ → EN N,
             (∀ θ ∈ Set.Ico 0 θ₀, y θ ∈ minSet φ ψ x₀ θ) ∧
             ContinuousOn y (Set.Ico 0 θ₀) ∧
             DifferentiableOn ℝ y (Set.Ico 0 θ₀) := by
@@ -397,44 +375,37 @@ theorem part_one :
     rw [signed_eq, e0, infDist_Phi] at hs
     simp only [zero_mul, add_zero] at hz
     exact zero_dist_unique _ hz hs.symm
-  have hdw : HasDerivWithinAt y (derivWithin y (Set.Ico 0 θ₀) 0) (Set.Ico 0 θ₀) 0 :=
-    ((hd 0 ⟨le_refl _, hθ₀⟩).hasDerivWithinAt)
   set D := derivWithin y (Set.Ico 0 θ₀) 0
-  have hlo := (hasDerivWithinAt_iff_isLittleO.mp hdw).def (zero_lt_one' ℝ)
-  set C : ℝ := ‖D‖ + 1 with hCdef
-  have hev1 : ∀ᶠ θ in nhdsWithin (0:ℝ) (Set.Ioo 0 θ₀), ‖y θ - y 0‖ ≤ C * ‖θ - 0‖ := by
-    have hlo' := hlo.filter_mono (nhdsWithin_mono _ Set.Ioo_subset_Ico_self)
-    filter_upwards [hlo'] with θ hθ
-    have h1 : ‖y θ - y 0‖ ≤ ‖y θ - y 0 - (θ - 0) • D‖ + ‖(θ - 0) • D‖ := by
-      have := norm_add_le (y θ - y 0 - (θ - 0) • D) ((θ - 0) • D)
-      simpa using this
-    rw [norm_smul] at h1
-    rw [hCdef]
-    nlinarith [norm_nonneg (θ - 0), norm_nonneg D]
-  rw [nhdsWithin_Ioo_eq_nhdsGT hθ₀] at hev1
-  have hev2 : ∀ᶠ θ in nhdsWithin (0:ℝ) (Set.Ioi 0), θ < min (min θ₀ (1 / 100)) (1 / (9 * C ^ 2 + 1)) :=
+  set C : ℝ := ‖D‖ + 1
+  have hev1 : ∀ᶠ θ in 𝓝[>] (0:ℝ), ‖y θ - y 0‖ ≤ C * θ := by
+    have hlo := (hasDerivWithinAt_iff_isLittleO.mp
+      ((hd 0 ⟨le_rfl, hθ₀⟩).hasDerivWithinAt)).def (zero_lt_one' ℝ)
+    have hlo' := hlo.filter_mono (nhdsWithin_mono _ (Set.Ioo_subset_Ico_self.trans subset_rfl))
+    rw [nhdsWithin_Ioo_eq_nhdsGT hθ₀] at hlo'
+    filter_upwards [hlo', self_mem_nhdsWithin] with θ hθ hθ0
+    have := norm_add_le (y θ - y 0 - (θ - 0) • D) ((θ - 0) • D)
+    have hle : ‖y θ - y 0‖ ≤ ‖y θ - y 0 - (θ - 0) • D‖ + ‖(θ - 0) • D‖ := by simpa using this
+    rw [norm_smul, Real.norm_of_nonneg (sub_nonneg.mpr hθ0.le)] at hle
+    have hθ' : ‖y θ - y 0 - (θ - 0) • D‖ ≤ ‖θ - 0‖ := by
+      simpa [D] using hθ
+    have : ‖θ - 0‖ = θ := by rw [sub_zero, Real.norm_of_nonneg hθ0.le]
+    nlinarith [norm_nonneg D]
+  have hev2 : ∀ᶠ θ in 𝓝[>] (0:ℝ), θ < min (min θ₀ (1 / 100)) (1 / (9 * C ^ 2 + 1)) :=
     nhdsWithin_le_nhds (Iio_mem_nhds (lt_min (lt_min hθ₀ (by norm_num)) (by positivity)))
   obtain ⟨θ, h1, h2, h3⟩ := (hev1.and (hev2.and self_mem_nhdsWithin)).exists
-  have h3' : 0 < θ := h3
-  have hθa : θ < θ₀ := lt_of_lt_of_le h2 ((min_le_left _ _).trans (min_le_left _ _))
+  have hθa : θ < θ₀ := h2.trans_le ((min_le_left _ _).trans (min_le_left _ _))
   have hθb : θ ≤ 1 / 100 := (h2.trans_le ((min_le_left _ _).trans (min_le_right _ _))).le
-  have hθc : θ < 1 / (9 * C ^ 2 + 1) := h2.trans_le (min_le_right _ _)
-  have hk := key θ h3' hθb (y θ) (hy θ ⟨h3'.le, hθa⟩)
+  have hk := key θ h3 hθb (y θ) (hy θ ⟨h3.le, hθa⟩)
   rw [hy0] at h1
-  have hn : ‖y θ - O‖ ^ 2 = (y θ 0) ^ 2 + (y θ 1) ^ 2 := by
-    rw [nsq]; simp [O_0, O_1]
-  rw [Real.norm_of_nonneg (by linarith : (0:ℝ) ≤ θ - 0)] at h1
-  have h5 : ‖y θ - O‖ ^ 2 ≤ (C * (θ - 0)) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h1 2
-  have h6 : θ / 9 ≤ (C * θ) ^ 2 := by
-    have : (y θ 1) ^ 2 ≤ ‖y θ - O‖ ^ 2 := by rw [hn]; nlinarith [sq_nonneg (y θ 0)]
-    simp only [sub_zero] at h5
-    linarith
-  have h7 : 1 ≤ 9 * C ^ 2 * θ := by
-    have : θ / 9 ≤ C ^ 2 * θ ^ 2 := by nlinarith
-    have h8 : 1 / 9 ≤ C ^ 2 * θ := by
-      by_contra hcon; push_neg at hcon
-      nlinarith [mul_lt_mul_of_pos_left hcon h3']
-    nlinarith
+  have hn : ‖y θ - O‖ ^ 2 = (y θ 0) ^ 2 + (y θ 1) ^ 2 := by rw [nsq]; simp [O_0, O_1]
+  have h5 := pow_le_pow_left₀ (norm_nonneg _) h1 2
+  have : (y θ 1) ^ 2 ≤ ‖y θ - O‖ ^ 2 := by rw [hn]; nlinarith [sq_nonneg (y θ 0)]
+  have h6 : θ / 9 ≤ (C * θ) ^ 2 := by linarith
+  have : θ / 9 ≤ C ^ 2 * θ ^ 2 := by nlinarith
+  have h8 : 1 / 9 ≤ C ^ 2 * θ := by
+    by_contra hcon; push_neg at hcon
+    nlinarith [mul_lt_mul_of_pos_left hcon h3]
+  have hθc : θ < 1 / (9 * C ^ 2 + 1) := h2.trans_le (min_le_right _ _)
   rw [lt_div_iff₀ (by positivity)] at hθc
   nlinarith [sq_nonneg C]
 
@@ -446,10 +417,10 @@ open Metric Filter Topology
 
 variable {N : ℕ}
 
-lemma omega_open {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) : IsOpen (omega g) :=
+lemma omega_open {g : EN N → ℝ} (hg : Continuous g) : IsOpen (omega g) :=
   isOpen_lt continuous_const hg
 
-lemma frontier_zero {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) {z : (EuclideanSpace ℝ (Fin N))} (hz : z ∈ frontier (omega g)) :
+lemma frontier_zero {g : EN N → ℝ} (hg : Continuous g) {z : EN N} (hz : z ∈ frontier (omega g)) :
     g z = 0 := by
   have h1 : z ∈ closure (omega g) := frontier_subset_closure hz
   have h2 : closure (omega g) ⊆ {x | 0 ≤ g x} := closure_minimal (fun x hx => show 0 ≤ g x from le_of_lt hx)
@@ -463,42 +434,32 @@ lemma frontier_zero {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous 
   simp only [Set.mem_setOf_eq] at this
   linarith [not_lt.mp h4]
 
-lemma isClosed_frontier' (g : (EuclideanSpace ℝ (Fin N)) → ℝ) : IsClosed (frontier (omega g)) := isClosed_frontier
+lemma isClosed_frontier' (g : EN N → ℝ) : IsClosed (frontier (omega g)) := isClosed_frontier
 
 /-- a sign change of `g` along a line segment gives a frontier point -/
-lemma cross_aux {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v : (EuclideanSpace ℝ (Fin N))) {r1 r2 : ℝ} (h12 : r1 < r2)
+lemma cross_aux {g : EN N → ℝ} (hg : Continuous g) (a v : EN N) {r1 r2 : ℝ} (h12 : r1 < r2)
     (h1 : g (a + r1 • v) ≤ 0) (h2 : 0 < g (a + r2 • v)) :
     ∃ r ∈ Set.Icc r1 r2, a + r • v ∈ frontier (omega g) := by
-  set S := {r | r ∈ Set.Icc r1 r2 ∧ g (a + r • v) ≤ 0}
-  have hc : Continuous fun r : ℝ => a + r • v := continuous_const.add (continuous_id.smul continuous_const)
+  set S := Set.Icc r1 r2 ∩ {r | g (a + r • v) ≤ 0}
+  have hc : Continuous fun r : ℝ => a + r • v := by fun_prop
   have hS : IsClosed S := isClosed_Icc.inter (isClosed_le (hg.comp hc) continuous_const)
-  have hne : S.Nonempty := ⟨r1, ⟨le_refl _, h12.le⟩, h1⟩
   have hbdd : BddAbove S := ⟨r2, fun r hr => hr.1.2⟩
   set r := sSup S
-  have hrS : r ∈ S := hS.csSup_mem hne hbdd
-  refine ⟨r, hrS.1, ?_⟩
+  have hrS : r ∈ S := hS.csSup_mem ⟨r1, ⟨⟨le_rfl, h12.le⟩, h1⟩⟩ hbdd
   have hr2 : r < r2 := by
     rcases lt_or_eq_of_le hrS.1.2 with h | h
     · exact h
-    · exfalso; have := hrS.2; rw [h] at this; linarith
-  have hpos : ∀ s, r < s → s ≤ r2 → 0 < g (a + s • v) := by
-    intro s hs hs2
-    by_contra hcon
-    have : s ∈ S := ⟨⟨(hrS.1.1).trans hs.le, hs2⟩, not_lt.mp hcon⟩
-    exact absurd (le_csSup hbdd this) (not_le.mpr hs)
+    · exfalso; have : g (a + r • v) ≤ 0 := hrS.2; rw [h] at this; linarith
+  have hpos : ∀ s, r < s → s ≤ r2 → 0 < g (a + s • v) := fun s hs hs2 =>
+    lt_of_not_ge fun hle => (not_le.mpr hs) (le_csSup hbdd ⟨⟨hrS.1.1.trans hs.le, hs2⟩, hle⟩)
+  refine ⟨r, hrS.1, ?_⟩
   rw [frontier, (omega_open hg).interior_eq]
-  refine ⟨?_, fun h => ?_⟩
-  · have ht : Tendsto (fun s : ℝ => a + s • v) (𝓝[>] r) (𝓝 (a + r • v)) :=
-      (hc.tendsto r).mono_left nhdsWithin_le_nhds
-    refine mem_closure_of_tendsto ht ?_
-    have : ∀ᶠ s in 𝓝[>] r, s < r2 := by
-      exact nhdsWithin_le_nhds (Iio_mem_nhds hr2)
-    filter_upwards [this, self_mem_nhdsWithin] with s hs1 hs2
+  refine ⟨mem_closure_of_tendsto ((hc.tendsto r).mono_left (nhdsWithin_le_nhds (s := Set.Ioi r))) ?_, ?_⟩
+  · filter_upwards [nhdsWithin_le_nhds (Iio_mem_nhds hr2), self_mem_nhdsWithin] with s hs1 hs2
     exact hpos s hs2 hs1.le
-  · have : ¬ 0 < g (a + r • v) := not_lt.mpr hrS.2
-    exact this h
+  · simpa [omega] using hrS.2
 
-lemma cross {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v : (EuclideanSpace ℝ (Fin N))) {r1 r2 : ℝ}
+lemma cross {g : EN N → ℝ} (hg : Continuous g) (a v : EN N) {r1 r2 : ℝ}
     (h : g (a + r1 • v) * g (a + r2 • v) < 0) :
     ∃ r ∈ Set.uIcc r1 r2, a + r • v ∈ frontier (omega g) := by
   rcases lt_trichotomy r1 r2 with h12 | h12 | h12
@@ -509,7 +470,6 @@ lemma cross {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v 
       exact ⟨r, Set.Icc_subset_uIcc hr, hf⟩
     · have h2 : g (a + r2 • v) < 0 := by
         by_contra hc; rw [not_lt] at hc; nlinarith
-      -- reverse the line
       obtain ⟨r, hr, hf⟩ := cross_aux hg a (-v) (neg_lt_neg h12)
         (by rw [neg_smul_neg]; exact h2.le) (by rw [neg_smul_neg]; exact hp)
       refine ⟨-r, ?_, by rw [neg_smul, ← smul_neg]; exact hf⟩
@@ -528,11 +488,11 @@ lemma cross {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v 
       rw [Set.mem_uIcc]; right; constructor <;> linarith [hr.1, hr.2]
 
 /-- uniform first-order estimate near a point for a `C^1` function -/
-lemma unif {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) (y₀ : (EuclideanSpace ℝ (Fin N))) {ε : ℝ} (hε : 0 < ε) :
+lemma unif {φ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) (y₀ : EN N) {ε : ℝ} (hε : 0 < ε) :
     ∃ δ > 0, ∀ a ∈ ball y₀ δ, ∀ b ∈ ball y₀ δ,
       |φ b - φ a - fderiv ℝ φ y₀ (b - a)| ≤ ε * ‖b - a‖ := by
   have hc : Continuous (fderiv ℝ φ) := hφ.continuous_fderiv one_ne_zero
-  obtain ⟨δ, hδ, hδ'⟩ := Metric.continuous_iff.mp hc y₀ ε hε
+  obtain ⟨δ, hδ, hδ'⟩ := continuous_iff.mp hc y₀ ε hε
   refine ⟨δ, hδ, fun a ha b hb => ?_⟩
   have := (convex_ball y₀ δ).norm_image_sub_le_of_norm_fderiv_le'
     (f := φ) (φ := fderiv ℝ φ y₀) (C := ε)
@@ -543,29 +503,29 @@ lemma unif {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ)
   simpa [Real.norm_eq_abs] using this
 
 /-- values of the signed distance -/
-lemma sd_pos {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (x : (EuclideanSpace ℝ (Fin N))) (h : 0 < g x) :
-    S_mo_380071_c2.signedDist g x = -infDist x (frontier (omega g)) := by
-  unfold S_mo_380071_c2.signedDist; rw [if_pos (show x ∈ omega g from h)]
+lemma sd_pos {g : EN N → ℝ} (x : EN N) (h : 0 < g x) :
+    sd g x = -infDist x (frontier (omega g)) := by
+  unfold sd OMA.S_mo_380071_c2.signedDist; rw [if_pos (show x ∈ omega g from h)]
 
-lemma sd_neg {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (x : (EuclideanSpace ℝ (Fin N))) (h : g x < 0) :
-    S_mo_380071_c2.signedDist g x = infDist x (frontier (omega g)) := by
-  unfold S_mo_380071_c2.signedDist
+lemma sd_neg {g : EN N → ℝ} (hg : Continuous g) (x : EN N) (h : g x < 0) :
+    sd g x = infDist x (frontier (omega g)) := by
+  unfold sd OMA.S_mo_380071_c2.signedDist
   rw [if_neg (show x ∉ omega g from fun h' => lt_asymm h h'),
     if_neg (fun h' => by have := frontier_zero hg h'; linarith)]
 
-lemma sd_abs {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (x : (EuclideanSpace ℝ (Fin N))) : |S_mo_380071_c2.signedDist g x| ≤ infDist x (frontier (omega g)) := by
-  unfold S_mo_380071_c2.signedDist
+lemma sd_abs {g : EN N → ℝ} (x : EN N) : |sd g x| ≤ infDist x (frontier (omega g)) := by
+  unfold sd OMA.S_mo_380071_c2.signedDist
   split_ifs
   · rw [abs_neg, abs_of_nonneg infDist_nonneg]
   · rw [abs_zero]; exact infDist_nonneg
   · rw [abs_of_nonneg infDist_nonneg]
 
 
-lemma gfun_zero (φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ) : (fun z => φ z + (0:ℝ) * ψ z) = φ := by
+lemma gfun_zero (φ ψ : EN N → ℝ) : (fun z => φ z + (0:ℝ) * ψ z) = φ := by
   funext z; simp
 
 /-- a zero crossing from two approximate values of opposite signs -/
-lemma root {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v : (EuclideanSpace ℝ (Fin N))) {c s0 ρ : ℝ} (hc : c ≠ 0) (hρ : 0 < ρ)
+lemma root {g : EN N → ℝ} (hg : Continuous g) (a v : EN N) {c s0 ρ : ℝ} (hc : c ≠ 0) (hρ : 0 < ρ)
     (h1 : |g (a + (s0 - ρ) • v) - (-ρ) * c| ≤ ρ * |c| / 2)
     (h2 : |g (a + (s0 + ρ) • v) - ρ * c| ≤ ρ * |c| / 2) :
     ∃ r, |r - s0| ≤ ρ ∧ a + r • v ∈ frontier (omega g) := by
@@ -599,7 +559,7 @@ lemma root {g : (EuclideanSpace ℝ (Fin N)) → ℝ} (hg : Continuous g) (a v :
   constructor <;> linarith [hr.1, hr.2]
 
 /-- a point of the perturbed frontier near `y₀` along the direction `v` -/
-lemma upper {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {y₀ v : (EuclideanSpace ℝ (Fin N))}
+lemma upper {φ ψ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {y₀ v : EN N}
     (hy0 : y₀ ∈ frontier (omega φ)) (hc : fderiv ℝ φ y₀ v ≠ 0) {η : ℝ} (hη : 0 < η) :
     ∃ δ > 0, ∀ θ : ℝ, |θ| < δ → ∃ t : ℝ, |t + θ * ψ y₀ / fderiv ℝ φ y₀ v| ≤ η * |θ| ∧
       y₀ + t • v ∈ frontier (omega (fun z => φ z + θ * ψ z)) := by
@@ -615,7 +575,7 @@ lemma upper {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1
   set ε := η * |c| / (2 * K)
   have hε : 0 < ε := by positivity
   obtain ⟨δ1, hδ1, h1⟩ := unif hφ y₀ hε
-  obtain ⟨δ2, hδ2, h2⟩ := Metric.continuous_iff.mp hψc y₀ ε hε
+  obtain ⟨δ2, hδ2, h2⟩ := continuous_iff.mp hψc y₀ ε hε
   refine ⟨min δ1 δ2 / K, by positivity, fun θ hθ => ?_⟩
   by_cases hθ0 : θ = 0
   · subst hθ0
@@ -683,10 +643,10 @@ lemma upper {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1
 
 
 /-- the Lagrange condition at the closest point -/
-lemma lagr {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) {x₀ y₀ : (EuclideanSpace ℝ (Fin N))} (hfr : φ ⁻¹' {0} = frontier (omega φ))
+lemma lagr {φ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) {x₀ y₀ : EN N} (hfr : φ ⁻¹' {0} = frontier (omega φ))
     (hy0 : y₀ ∈ frontier (omega φ)) (hmin : ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ)))
     (hne : x₀ ≠ y₀) (hL : fderiv ℝ φ y₀ ≠ 0) :
-    ∃ κ : ℝ, ∀ h : (EuclideanSpace ℝ (Fin N)), fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h := by
+    ∃ κ : ℝ, ∀ h : EN N, fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h := by
   have hφ0 : φ y₀ = 0 := frontier_zero hφ.continuous hy0
   have hmn : IsMinOn (fun y => ‖y - x₀‖ ^ 2) {y | φ y = φ y₀} y₀ := by
     intro y hy
@@ -702,10 +662,10 @@ lemma lagr {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ)
   have hf' : HasStrictFDerivAt φ (fderiv ℝ φ y₀) y₀ :=
     hφ.contDiffAt.hasStrictFDerivAt (by norm_num)
   have hg' : HasStrictFDerivAt (fun y => ‖y - x₀‖ ^ 2)
-      ((2 • innerSL ℝ (y₀ - x₀)).comp (ContinuousLinearMap.id ℝ (EuclideanSpace ℝ (Fin N)))) y₀ :=
+      ((2 • innerSL ℝ (y₀ - x₀)).comp (ContinuousLinearMap.id ℝ (EN N))) y₀ :=
     (hasStrictFDerivAt_norm_sq (y₀ - x₀)).comp y₀ ((hasStrictFDerivAt_id y₀).sub_const x₀)
   obtain ⟨a, b, hab, h⟩ := hext.exists_multipliers_of_hasStrictFDerivAt_1d hf' hg'
-  have hh : ∀ k : (EuclideanSpace ℝ (Fin N)), a * fderiv ℝ φ y₀ k + b * (2 * inner ℝ (y₀ - x₀) k) = 0 := by
+  have hh : ∀ k : EN N, a * fderiv ℝ φ y₀ k + b * (2 * inner ℝ (y₀ - x₀) k) = 0 := by
     intro k
     have := congrArg (fun F => F k) h
     simp [two_smul, inner_sub_left] at this ⊢
@@ -728,10 +688,10 @@ lemma lagr {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ)
   linarith
 
 /-- on which side of `x₀` the function increases -/
-lemma side {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) {x₀ y₀ : (EuclideanSpace ℝ (Fin N))} (hfr : φ ⁻¹' {0} = frontier (omega φ))
+lemma side {φ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) {x₀ y₀ : EN N} (hfr : φ ⁻¹' {0} = frontier (omega φ))
     (hy0 : y₀ ∈ frontier (omega φ)) (hmin : ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ)))
     (hne : x₀ ≠ y₀) {κ : ℝ} (hκ0 : κ ≠ 0)
-    (hκ : ∀ h : (EuclideanSpace ℝ (Fin N)), fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h) : φ x₀ * κ < 0 := by
+    (hκ : ∀ h : EN N, fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h) : φ x₀ * κ < 0 := by
   have hφc := hφ.continuous
   have hφ0 : φ y₀ = 0 := frontier_zero hφc hy0
   set w := y₀ - x₀
@@ -794,18 +754,18 @@ lemma side {φ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ)
   linarith
 
 /-- near-closest points of the perturbed frontier are near `y₀` -/
-lemma conv {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφc : Continuous φ) (hψc : Continuous ψ) {x₀ y₀ : (EuclideanSpace ℝ (Fin N))}
+lemma conv {φ ψ : EN N → ℝ} (hφc : Continuous φ) (hψc : Continuous ψ) {x₀ y₀ : EN N}
     (hfr : φ ⁻¹' {0} = frontier (omega φ))
     (huniq : ∀ y, y ∈ frontier (omega φ) → ‖x₀ - y‖ = infDist x₀ (frontier (omega φ)) → y = y₀)
     (hmin : ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ))) {M : ℝ} (hM : ∀ x, |ψ x| < M)
     {ε : ℝ} (hε : 0 < ε) :
-    ∃ c0 > 0, ∀ (θ : ℝ) (y : (EuclideanSpace ℝ (Fin N))), y ∈ frontier (omega (fun z => φ z + θ * ψ z)) →
+    ∃ c0 > 0, ∀ (θ : ℝ) (y : EN N), y ∈ frontier (omega (fun z => φ z + θ * ψ z)) →
       ‖x₀ - y‖ < ‖x₀ - y₀‖ + c0 → |θ| * M < c0 → ‖y - y₀‖ < ε := by
   set D := ‖x₀ - y₀‖
   set K := closedBall x₀ (D + 1) ∩ {y | ε ≤ ‖y - y₀‖}
   have hK : IsCompact K := (isCompact_closedBall x₀ (D + 1)).inter_right
     (isClosed_le continuous_const (continuous_id.sub continuous_const).norm)
-  set F : (EuclideanSpace ℝ (Fin N)) → ℝ := fun y => max |φ y| (‖x₀ - y‖ - D)
+  set F : EN N → ℝ := fun y => max |φ y| (‖x₀ - y‖ - D)
   have hF : Continuous F := (hφc.abs).max ((continuous_const.sub continuous_id).norm.sub continuous_const)
   have hFpos : ∀ y ∈ K, 0 < F y := by
     intro y hy
@@ -849,12 +809,12 @@ lemma conv {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφc : Continuous φ)
 
 
 /-- first-order expansion of the unsigned distance when `x₀ ≠ y₀` -/
-lemma off_est {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {x₀ y₀ : (EuclideanSpace ℝ (Fin N))}
+lemma off_est {φ ψ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {x₀ y₀ : EN N}
     (hfr : φ ⁻¹' {0} = frontier (omega φ))
     (huniq : ∀ y, y ∈ frontier (omega φ) → ‖x₀ - y‖ = infDist x₀ (frontier (omega φ)) → y = y₀)
     (hy0 : y₀ ∈ frontier (omega φ)) (hmin : ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ)))
     (hne : x₀ ≠ y₀) {M : ℝ} (hM : ∀ x, |ψ x| < M) {κ : ℝ} (hκ0 : κ ≠ 0)
-    (hκ : ∀ h : (EuclideanSpace ℝ (Fin N)), fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h) {η : ℝ} (hη : 0 < η) :
+    (hκ : ∀ h : EN N, fderiv ℝ φ y₀ h = κ * inner ℝ (y₀ - x₀) h) {η : ℝ} (hη : 0 < η) :
     ∃ δ > 0, ∀ θ : ℝ, |θ| < δ →
       |infDist x₀ (frontier (omega (fun z => φ z + θ * ψ z))) -
         (‖x₀ - y₀‖ - θ * (ψ y₀ / (κ * ‖y₀ - x₀‖ ^ 2)) * ‖x₀ - y₀‖)| ≤ η * |θ| := by
@@ -881,12 +841,12 @@ lemma off_est {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ
   have hD1 : D + 1 ≠ 0 := by positivity
   obtain ⟨δ1, hδ1, hu⟩ := unif hφ y₀ hε2
   -- continuity of the ratio and of the slope
-  set G : (EuclideanSpace ℝ (Fin N)) → ℝ := fun y => ψ y / L (y - x₀)
+  set G : EN N → ℝ := fun y => ψ y / L (y - x₀)
   have hLc : Continuous fun y => L (y - x₀) := L.continuous.comp (continuous_id.sub continuous_const)
   have hGc : ContinuousAt G y₀ :=
     (hψc.continuousAt).div hLc.continuousAt (by show L (y₀ - x₀) ≠ 0; exact hc)
-  obtain ⟨εG, hεG, hG⟩ := Metric.continuousAt_iff.mp hGc η1 hη1
-  obtain ⟨εL, hεL, hLy⟩ := Metric.continuousAt_iff.mp hLc.continuousAt (|c| / 2) (by positivity)
+  obtain ⟨εG, hεG, hG⟩ := continuousAt_iff.mp hGc η1 hη1
+  obtain ⟨εL, hεL, hLy⟩ := continuousAt_iff.mp hLc.continuousAt (|c| / 2) (by positivity)
   set ε1 := min (δ1 / 2) (min (min εG εL) (η1 / (|G0| + 1)))
   have hε1 : 0 < ε1 := by positivity
   obtain ⟨c0, hc0, hconv⟩ := conv hφc hψc hfr huniq hmin hM hε1
@@ -1095,17 +1055,17 @@ lemma off_est {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ
   · linarith only [hf1, u1, hηθ]
 
 
-lemma grad_norm (φ : (EuclideanSpace ℝ (Fin N)) → ℝ) (y : (EuclideanSpace ℝ (Fin N))) : ‖gradient φ y‖ = ‖fderiv ℝ φ y‖ := by
+lemma grad_norm (φ : EN N → ℝ) (y : EN N) : ‖gradient φ y‖ = ‖fderiv ℝ φ y‖ := by
   unfold gradient; exact LinearIsometryEquiv.norm_map _ _
 
-lemma grad_apply (φ : (EuclideanSpace ℝ (Fin N)) → ℝ) (y h : (EuclideanSpace ℝ (Fin N))) : fderiv ℝ φ y h = inner ℝ (gradient φ y) h := by
+lemma grad_apply (φ : EN N → ℝ) (y h : EN N) : fderiv ℝ φ y h = inner ℝ (gradient φ y) h := by
   unfold gradient; rw [InnerProductSpace.toDual_symm_apply]
 
 /-- first-order expansion of the signed distance when `x₀` lies on the level set -/
-lemma on_est {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {x₀ : (EuclideanSpace ℝ (Fin N))}
+lemma on_est {φ ψ : EN N → ℝ} (hφ : ContDiff ℝ 1 φ) (hψc : Continuous ψ) {x₀ : EN N}
     (hx0 : x₀ ∈ frontier (omega φ)) (hL : fderiv ℝ φ x₀ ≠ 0) {η : ℝ} (hη : 0 < η) :
     ∃ δ > 0, ∀ θ : ℝ, |θ| < δ →
-      |S_mo_380071_c2.signedDist (fun z => φ z + θ * ψ z) x₀ - θ * (-ψ x₀ / ‖gradient φ x₀‖)| ≤ η * |θ| := by
+      |sd (fun z => φ z + θ * ψ z) x₀ - θ * (-ψ x₀ / ‖gradient φ x₀‖)| ≤ η * |θ| := by
   have hφc := hφ.continuous
   have hφ0 : φ x₀ = 0 := frontier_zero hφc hx0
   set L := fderiv ℝ φ x₀
@@ -1125,7 +1085,7 @@ lemma on_est {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} (hφ : ContDiff ℝ 
   set ε := η * γ / (P / γ + η1 * γ + 2)
   have hε : 0 < ε := by positivity
   obtain ⟨δ1, hδ1, hu⟩ := unif hφ x₀ hε
-  obtain ⟨δ2, hδ2, h2⟩ := Metric.continuous_iff.mp hψc x₀ ε hε
+  obtain ⟨δ2, hδ2, h2⟩ := continuous_iff.mp hψc x₀ ε hε
   set B := P / γ + η1 * γ + 1
   have hB : 0 < B := by positivity
   refine ⟨min δu (min δ1 δ2 / B), by positivity, fun θ hθ => ?_⟩
@@ -1227,21 +1187,21 @@ lemma hd_of_bound {f : ℝ → ℝ} {f' : ℝ}
   rw [hasDerivAt_iff_isLittleO_nhds_zero, Asymptotics.isLittleO_iff]
   intro η hη
   obtain ⟨δ, hδ, hb⟩ := h η hη
-  filter_upwards [Metric.ball_mem_nhds (0 : ℝ) hδ] with θ hθ
+  filter_upwards [ball_mem_nhds (0 : ℝ) hδ] with θ hθ
   rw [mem_ball, dist_zero_right, Real.norm_eq_abs] at hθ
   simpa [zero_add, smul_eq_mul, Real.norm_eq_abs] using hb θ hθ
 
-lemma sd_zero (φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ) (x : (EuclideanSpace ℝ (Fin N))) :
-    S_mo_380071_c2.signedDist (fun z => φ z + (0:ℝ) * ψ z) x = S_mo_380071_c2.signedDist φ x := by rw [gfun_zero]
+lemma sd_zero (φ ψ : EN N → ℝ) (x : EN N) :
+    sd (fun z => φ z + (0:ℝ) * ψ z) x = sd φ x := by rw [gfun_zero]
 
-lemma part_two_deriv {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} {x₀ : (EuclideanSpace ℝ (Fin N))} (hφ : ContDiff ℝ 1 φ)
+lemma part_two_deriv {φ ψ : EN N → ℝ} {x₀ : EN N} (hφ : ContDiff ℝ 1 φ)
     (hfr : φ ⁻¹' {0} = frontier (omega φ))
     (hL : ∀ x ∈ frontier (omega φ), fderiv ℝ φ x ≠ 0)
     (huniq : ∃! y₀, y₀ ∈ frontier (omega φ) ∧
       ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ)))
-    (hψ : ContDiff ℝ 1 ψ) (hM : ∃ M : ℝ, ∀ x, |ψ x| < M) (y₀ : (EuclideanSpace ℝ (Fin N)))
+    (hψ : ContDiff ℝ 1 ψ) (hM : ∃ M : ℝ, ∀ x, |ψ x| < M) (y₀ : EN N)
     (hy0 : y₀ ∈ frontier (omega φ)) (hmin : ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ))) :
-    HasDerivAt (fun θ : ℝ => S_mo_380071_c2.signedDist (fun z => φ z + θ * ψ z) x₀)
+    HasDerivAt (fun θ : ℝ => sd (fun z => φ z + θ * ψ z) x₀)
       (-ψ y₀ / ‖gradient φ y₀‖) 0 := by
   have hψc := hψ.continuous
   have hφc := hφ.continuous
@@ -1257,8 +1217,8 @@ lemma part_two_deriv {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} {x₀ : (Euc
   · subst hxy
     obtain ⟨δ, hδ, hb⟩ := on_est hφ hψc hy0 (hL _ hy0) hη
     refine ⟨δ, hδ, fun θ hθ => ?_⟩
-    have h0 : S_mo_380071_c2.signedDist (fun z => φ z + (0:ℝ) * ψ z) x₀ = 0 := by
-      rw [sd_zero]; unfold S_mo_380071_c2.signedDist
+    have h0 : sd (fun z => φ z + (0:ℝ) * ψ z) x₀ = 0 := by
+      rw [sd_zero]; unfold sd OMA.S_mo_380071_c2.signedDist
       have : x₀ ∉ omega φ := by
         intro h; have : 0 < φ x₀ := h; rw [frontier_zero hφc hy0] at this; exact lt_irrefl _ this
       rw [if_neg this, if_pos hy0]
@@ -1326,21 +1286,21 @@ lemma part_two_deriv {φ ψ : (EuclideanSpace ℝ (Fin N)) → ℝ} {x₀ : (Euc
 
 theorem part_two :
     ∀ (N : ℕ), 0 < N →
-      ∀ (φ ψ : EuclideanSpace ℝ (Fin N) → ℝ) (x₀ : EuclideanSpace ℝ (Fin N)),
+      ∀ (φ ψ : EN N → ℝ) (x₀ : EN N),
         ContDiff ℝ 1 φ →
         Bornology.IsBounded (omega φ) →
         (frontier (omega φ)).Nonempty →
         φ ⁻¹' {0} = frontier (omega φ) →
         (∀ x ∈ frontier (omega φ), fderiv ℝ φ x ≠ 0) →
         (∃! y₀, y₀ ∈ frontier (omega φ) ∧
-          ‖x₀ - y₀‖ = Metric.infDist x₀ (frontier (omega φ))) →
+          ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ))) →
         ContDiff ℝ 1 ψ →
         (∃ M : ℝ, ∀ x, |ψ x| < M) →
-        Filter.Tendsto (fun θ : ℝ => S_mo_380071_c2.signedDist (fun z => φ z + θ * ψ z) x₀) (nhds 0)
-            (nhds (S_mo_380071_c2.signedDist φ x₀)) ∧
+        Filter.Tendsto (fun θ : ℝ => sd (fun z => φ z + θ * ψ z) x₀) (nhds 0)
+            (nhds (sd φ x₀)) ∧
           ∀ y₀, y₀ ∈ frontier (omega φ) →
-            ‖x₀ - y₀‖ = Metric.infDist x₀ (frontier (omega φ)) →
-            HasDerivAt (fun θ : ℝ => S_mo_380071_c2.signedDist (fun z => φ z + θ * ψ z) x₀)
+            ‖x₀ - y₀‖ = infDist x₀ (frontier (omega φ)) →
+            HasDerivAt (fun θ : ℝ => sd (fun z => φ z + θ * ψ z) x₀)
               (-ψ y₀ / ‖gradient φ y₀‖) 0 := by
   intro N _ φ ψ x₀ hφ _ _ hfr hL huniq hψ hM
   refine ⟨?_, fun y₀ hy0 hmin => part_two_deriv hφ hfr hL huniq hψ hM y₀ hy0 hmin⟩

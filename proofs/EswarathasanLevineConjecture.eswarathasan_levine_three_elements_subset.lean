@@ -1,144 +1,75 @@
 import FormalConjectures.Wikipedia.EswarathasanLevineConjecture
 import Mathlib.FieldTheory.Finite.Basic
 
-open Finset
+-- Credit: @Asad-Iqbal407, proof written by Claude Opus 5.6 (first solve: @TheWaler, earlier shorter proof: @xterLeVrai)
 
-/- Builds on #377663 by @xterLeVrai and #244 by @TheWaler.
-Reduce reciprocal sums in one induction, retaining the denominator invariant. -/
-namespace OMA.EL
+/-!
+Shorter proof of the Eswarathasan-Levine inclusion, with the p-adic norm on the rationals.
 
-private abbrev G (p : ℕ) [Fact p.Prime] (q : ℚ) : Prop := ¬ p ∣ q.den ∧ (Rat.cast q : ZMod p) = 0
+Write `p = k + 5` and `a i = m * p + i + 1`. Pairing `i` with `k + 3 - i` gives
+`2 * ∑ 1 / a i = (2 * m + 1) * p * ∑ 1 / (a i * a (k + 3 - i))`, and by Fermat's little theorem
+`1 / (a i * a (k + 3 - i))` is `-(a i) ^ (p - 3)` modulo `p`. These powers sum to zero modulo `p`, so every
+block of `p - 1` reciprocals between two multiples of `p` is divisible by `p ^ 2`. This one lemma replaces
+the separate treatment of the first block, of the other blocks and of `H (p - 1) / p`. The three indices
+then follow by induction over the blocks, as in the earlier proofs.
+-/
 
-private lemma nz {p n : ℕ} [Fact p.Prime] (h : ¬ p ∣ n) : (n : ZMod p) ≠ 0 :=
-  (ZMod.natCast_eq_zero_iff n p).not.2 h
+open Finset padicNorm
 
-private lemma cast_add {p : ℕ} [Fact p.Prime] {q1 q2 : ℚ} (h1 : ¬ p ∣ q1.den) (h2 : ¬ p ∣ q2.den) :
-    ¬ p ∣ (q1 + q2).den ∧ (Rat.cast (q1 + q2) : ZMod p) = Rat.cast q1 + Rat.cast q2 := by
-  have hd : ¬ p ∣ (q1 + q2).den := fun h =>
-    ((Fact.out : p.Prime).dvd_mul.1 (h.trans (Rat.add_den_dvd q1 q2))).elim h1 h2
-  exact ⟨hd, Rat.cast_add_of_ne_zero (nz h1) (nz h2)⟩
-
-private lemma add_G {p : ℕ} [Fact p.Prime] {q1 q2 : ℚ} (h1 : G p q1) (h2 : G p q2) :
-    G p (q1 + q2) :=
-  let ha := cast_add h1.1 h2.1; ⟨ha.1, by rw [ha.2, h1.2, h2.2, zero_add]⟩
-
-private lemma inv_sum_G {p : ℕ} [Fact p.Prime] (s : Finset ℕ) (b : ℕ → ℕ)
-    (hb : ∀ r ∈ s, ¬ p ∣ b r) (hz : ∑ r ∈ s, (b r : ZMod p)⁻¹ = 0) :
-    G p (∑ r ∈ s, (b r : ℚ)⁻¹) := by
-  unfold G
-  rw [← hz]
-  clear hz
-  induction s using Finset.induction_on with
-  | empty => simp [(Fact.out : p.Prime).not_dvd_one]
-  | @insert a s ha ih =>
-    rw [forall_mem_insert] at hb
-    obtain ⟨hd, hc⟩ := ih hb.2
-    have hn : ¬ p ∣ ((b a : ℚ)⁻¹).den := by
-      rw [Rat.den_inv_of_ne_zero (Nat.cast_ne_zero.2 (fun h => hb.1 (by rw [h]; exact dvd_zero p)))]
-      simpa using hb.1
-    obtain ⟨hd', hc'⟩ := cast_add hn hd
-    rw [sum_insert ha, sum_insert ha, hc', hc, Rat.cast_inv_of_ne_zero, Rat.cast_natCast]
-    · exact ⟨hd', rfl⟩
-    · simpa using nz hb.1
-
-private lemma dvd_num {p : ℕ} [Fact p.Prime] {q : ℚ} (hg : G p q) : (p : ℤ) ∣ q.num := by
-  have h := hg.2; rw [Rat.cast_def, div_eq_zero_iff] at h
-  exact (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).1 (h.resolve_right (nz hg.1))
-
-private lemma sum_Ico_inv {p : ℕ} [Fact p.Prime] (hp5 : 5 ≤ p) (k : ℕ) (hk : 0 < k) (hk3 : k < 3) :
-    ∑ r ∈ Ico 1 p, ((r : ZMod p) ^ k)⁻¹ = 0 := by
-  have hp : p.Prime := Fact.out
-  have h1 : ∑ r ∈ range p, ((r : ZMod p) ^ k)⁻¹ = ∑ x : ZMod p, (x ^ k)⁻¹ :=
-    sum_nbij' (fun r : ℕ => (r : ZMod p)) ZMod.val (fun _ _ => mem_univ _)
-      (fun x _ => mem_range.2 (ZMod.val_lt x))
-      (fun _ h => ZMod.val_natCast_of_lt (mem_range.1 h))
-      (fun x _ => ZMod.natCast_zmod_val x) (fun _ _ => rfl)
-  have hz : ∑ x : ZMod p, (x ^ k)⁻¹ = 0 := by
-    simpa [Equiv.inv, inv_pow] using
-      (Equiv.sum_comp (Equiv.inv (ZMod p)) (fun x : ZMod p => x ^ k)).trans
-        (FiniteField.sum_pow_lt_card_sub_one (ZMod p) k (by simp only [ZMod.card]; omega))
-  rw [← Nat.Ico_zero_eq_range, sum_eq_sum_Ico_succ_bot hp.pos, hz] at h1
-  simpa [zero_pow hk.ne'] using h1
-
-private def blk (p j : ℕ) : ℚ := ∑ r ∈ Ico 1 p, ((j * p + r : ℕ) : ℚ)⁻¹
-
-private lemma blk_good {p : ℕ} [Fact p.Prime] (hp5 : 5 ≤ p) (j : ℕ) : G p (blk p j) := by
-  refine inv_sum_G (Ico 1 p) (fun r => j * p + r) (fun r hr h => ?_) ?_
-  · obtain ⟨_, _⟩ := mem_Ico.1 hr
-    exact absurd (Nat.le_of_dvd (by omega) ((Nat.dvd_add_right (dvd_mul_left p j)).1 h)) (by omega)
-  · simpa using (sum_congr rfl fun r _ => by simp).trans (sum_Ico_inv hp5 1 (by omega) (by omega))
-
-private lemma harm_add (a b : ℕ) :
-    harmonic (a + b) = harmonic a + ∑ r ∈ Ico 1 (b + 1), ((a + r : ℕ) : ℚ)⁻¹ := by
-  induction b with
-  | zero => simp
-  | succ b ih =>
-    rw [← Nat.add_assoc, harmonic_succ, ih, sum_Ico_succ_top (a := 1) (b := b + 1) (by omega)]
-    push_cast; ring
-
-private lemma harm_div_good {p : ℕ} [Fact p.Prime] (hp5 : 5 ≤ p) : G p (harmonic (p - 1) / p) := by
-  have hp : p.Prime := Fact.out
-  have hrev : ∑ r ∈ Ico 1 p, ((p - r : ℕ) : ℚ)⁻¹ = ∑ r ∈ Ico 1 p, (r : ℚ)⁻¹ := by
-    simpa [hp.pos] using sum_Ico_reflect (fun r => (r : ℚ)⁻¹) 1 (m := p) (n := p) (by omega)
-  have h0 : harmonic (p - 1) = ∑ r ∈ Ico 1 p, (r : ℚ)⁻¹ := by
-    simpa [harmonic, Nat.sub_add_cancel hp.pos] using harm_add 0 (p - 1)
-  have heq : harmonic (p - 1) / p = ∑ r ∈ Ico 1 p, ((2 * r * (p - r) : ℕ) : ℚ)⁻¹ := by
-    rw [div_eq_iff (Nat.cast_ne_zero.2 hp.ne_zero), sum_mul]
-    apply mul_left_cancel₀ (two_ne_zero : (2 : ℚ) ≠ 0)
-    rw [h0, two_mul]
-    nth_rw 2 [← hrev]
-    rw [mul_sum, ← sum_add_distrib]
-    refine sum_congr rfl fun r hr => ?_
-    obtain ⟨_, _⟩ := mem_Ico.1 hr
-    have : (r : ℚ) ≠ 0 := by positivity
-    have : (r : ℚ) < p := by exact_mod_cast (show r < p by omega)
-    push_cast [Nat.cast_sub (by omega : r ≤ p)]
-    have hpr := (sub_pos.mpr this).ne'
-    field_simp [hpr]
-    ring
-  rw [heq]
-  refine inv_sum_G (Ico 1 p) (fun r => 2 * r * (p - r)) (fun r hr h => ?_) ?_
-  · obtain ⟨_, _⟩ := mem_Ico.1 hr
-    simp only [hp.dvd_mul] at h
-    rcases h with (h | h) | h <;> have := Nat.le_of_dvd (by omega) h <;> omega
-  · have hsm : ∑ r ∈ Ico 1 p, ((2 * r * (p - r) : ℕ) : ZMod p)⁻¹ =
-        -(2 : ZMod p)⁻¹ * ∑ r ∈ Ico 1 p, ((r : ZMod p) ^ 2)⁻¹ := by
-      rw [mul_sum]; refine sum_congr rfl fun r hr => ?_
-      have := (mem_Ico.1 hr).2
-      rw [show ((2 * r * (p - r) : ℕ) : ZMod p) = -(2 : ZMod p) * ((r : ZMod p) ^ 2) by
-        rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega : r ≤ p), ZMod.natCast_self]; ring,
-        mul_inv, neg_inv]
-    rw [hsm, sum_Ico_inv hp5 2 (by omega) (by omega), mul_zero]
-
-private lemma harm_mul_p {p : ℕ} (hp : p.Prime) (m : ℕ) :
-    harmonic (m * p) = harmonic m / p + ∑ j ∈ range m, blk p j := by
-  induction m with
-  | zero => simp [harmonic]
-  | succ m ih =>
-    rw [add_mul, one_mul, harm_add, ih, sum_Ico_succ_top hp.pos, sum_range_succ, harmonic_succ, add_div,
-      show ((m * p + p : ℕ) : ℚ)⁻¹ = ((m + 1 : ℕ) : ℚ)⁻¹ / p by
-        rw [show m * p + p = (m + 1) * p by ring, Nat.cast_mul, mul_inv, div_eq_mul_inv]]
-    simp [blk]; ring
-
-end OMA.EL
-
-open EswarathasanLevineConjecture OMA.EL in
 theorem OMA.solution : type_of% @EswarathasanLevineConjecture.eswarathasan_levine_three_elements_subset := by
-  intro p hp hp5 n hn
-  have : Fact p.Prime := ⟨hp⟩
-  have h0 : harmonic (p - 1) = blk p 0 := by
-    simpa [blk, harmonic, Nat.sub_add_cancel hp.pos] using harm_add 0 (p - 1)
-  have hgsum : G p (∑ j ∈ range (p - 1), blk p j) :=
-    sum_induction _ (G p) (fun _ _ => add_G) (by simp [G, hp.not_dvd_one])
-      (fun j _ => blk_good hp5 j)
-  have hmul : (p - 1) * p = p ^ 2 - p := by rw [Nat.sub_mul, one_mul, sq]
-  have hp2p : G p (harmonic (p ^ 2 - p)) := by
-    rw [← hmul, harm_mul_p hp (p - 1)]
-    exact add_G (harm_div_good hp5) hgsum
-  have hp2 : p + 1 ≤ p ^ 2 := by nlinarith
-  rcases hn with rfl | rfl | rfl
-  · exact ⟨by omega, dvd_num (h0 ▸ blk_good hp5 0)⟩
-  · exact ⟨by omega, dvd_num hp2p⟩
-  · have hharm : harmonic (p ^ 2 - 1) = harmonic (p ^ 2 - p) + blk p (p - 1) := by
-      rw [show p ^ 2 - 1 = (p ^ 2 - p) + (p - 1) by omega, harm_add, Nat.sub_add_cancel hp.pos, ← hmul]; rfl
-    exact ⟨by omega, dvd_num (hharm ▸ add_G hp2p (blk_good hp5 (p - 1)))⟩
+  intro p hp h n hn
+  have := Fact.mk hp
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' h
+  let N (q : ℚ) := padicNorm (k + 5) q < 1
+  have A {x y} (h : N x) (g : N y) : N (x + y) := padicNorm.nonarchimedean.trans_lt (max_lt h g)
+  have M {q} (h : N q) (n : ℕ) : N (q * n) :=
+    (padicNorm.mul _ _).trans_lt ((mul_le_of_le_one_right (padicNorm.nonneg _) (of_nat _)).trans_lt h)
+  have F {q} (h : N q) : ((k + 5 : ℕ) : ℤ) ∣ q.num := (int_lt_one_iff _).1 (q.mul_den_eq_num ▸ M h q.den)
+  have H {q} (h : N (q * (2 : ℕ))) : N q := by
+    dsimp only [N] at *
+    rwa [padicNorm.mul, (nat_eq_one_iff 2).2 (Nat.not_dvd_of_pos_of_lt two_pos (by omega)), mul_one] at h
+  have C m : N ((harmonic (m * (k + 5) + (k + 4)) - harmonic (m * (k + 5))) / (k + 5)) := by
+    let a i := m * (k + 5) + i + 1
+    have u i (h : i < k + 4) : ¬ k + 5 ∣ m * (k + 5) + i + 1 := by
+      rw [Nat.add_assoc, Nat.dvd_add_right (dvd_mul_left ..)]
+      exact Nat.not_dvd_of_pos_of_lt i.succ_pos (by omega)
+    refine H ?_
+    rw [(?_ : _ * ((2 : ℕ) : ℚ) = (∑ i ∈ range (k + 4), ((1 + a i * a (k + 3 - i) * a i ^ (k + 2) : ℕ) / (a i * a (k + 3 - i)) : ℚ) + -(∑ i ∈ range (k + 4), a i ^ (k + 2) : ℕ)) * (2 * m + 1 : ℕ))]
+    · refine M (A (sum_lt' (fun i h => ?_) one_pos) ((padicNorm.neg _).trans_lt ((nat_lt_one_iff _).2 ?_))) _
+      · rw [mem_range] at h
+        obtain ⟨j, e⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)
+        rw [e, Nat.add_sub_cancel_left, padicNorm.div, padicNorm.mul, (nat_eq_one_iff _).2 (u i h), (nat_eq_one_iff _).2 (u j (by omega)), mul_one, div_one, nat_lt_one_iff, ← ZMod.natCast_eq_zero_iff]
+        have : (a i : ZMod (k + 5)) ^ (k + 4) = 1 := ZMod.pow_card_sub_one_eq_one ((ZMod.natCast_eq_zero_iff _ _).not.2 (u i h))
+        have g := (ZMod.natCast_eq_zero_iff (a i + a j) (k + 5)).2 ⟨2 * m + 1, by simp [a]; linarith⟩
+        push_cast at g ⊢
+        linear_combination a i ^ (k + 3) * g - this
+      · rw [← ZMod.natCast_eq_zero_iff, ← FiniteField.sum_pow_lt_card_sub_one (ZMod (k + 5)) (k + 2) (by simp), ← sum_congr rfl fun x _ => congrArg (· ^ _) (ZMod.natCast_zmod_val x)]
+        refine .trans ?_ (Fin.sum_univ_eq_sum_range (fun i => (i : ZMod (k + 5)) ^ (k + 2)) _).symm
+        simp [sum_range_succ' _ (k + 4), a]
+    · rw [harmonic, harmonic, sum_range_add, add_sub_cancel_left, div_mul_eq_mul_div, Nat.cast_two, mul_two]
+      nth_rw 2 [← sum_range_reflect]
+      rw [← sum_add_distrib, Nat.cast_sum, ← sum_neg_distrib, ← sum_add_distrib, sum_mul, sum_div]
+      refine sum_congr rfl fun i h => ?_
+      obtain ⟨j, e⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ (mem_range.1 h))
+      simp [e, a]
+      field_simp
+      linear_combination -(by exact_mod_cast e : (k + 3 : ℚ) = i + j)
+  have B m : N (harmonic (m * (k + 5) + (k + 4)) - harmonic (m * (k + 5))) := by
+    simpa [div_mul_cancel₀, (by positivity : (k + 5 : ℚ) ≠ 0)] using M (C m) (k + 5)
+  have I m : N (harmonic (m * (k + 5)) - harmonic m / (k + 5)) := by
+    induction m with
+    | zero => simp [N]
+    | succ m h =>
+      convert A h (B m) using 1
+      rw [(by ring : (m + 1) * (k + 5) = m * (k + 5) + (k + 4) + 1), harmonic_succ, harmonic_succ]
+      push_cast
+      field_simp
+      ring
+  have J := A (I (k + 4)) (C 0)
+  simp at J
+  obtain rfl | rfl | rfl := hn
+  · exact ⟨by omega, F (by simpa using B 0)⟩
+  · rw [Nat.sub_eq_of_eq_add (by ring : (k + 5) ^ 2 = (k + 4) * (k + 5) + (k + 5))]
+    exact ⟨by nlinarith, F J⟩
+  · rw [Nat.sub_eq_of_eq_add (by ring : (k + 5) ^ 2 = (k + 4) * (k + 5) + (k + 4) + 1)]
+    exact ⟨by nlinarith, F (by simpa using A J (B (k + 4)))⟩
