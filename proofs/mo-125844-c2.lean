@@ -3,398 +3,166 @@ import Mathlib
 
 namespace W6g
 
-variable {α : Type} [DecidableEq α]
+open Polynomial Matrix
 
-/-- integer functions on words -/
-abbrev M (α : Type) := List α → ℤ
-abbrev R (α : Type) := Module.End ℤ (M α)
+variable {r : ℕ}
 
-/-- left multiplication by the letter `x`, killing words with a repeated adjacent letter -/
-def Nf (x : α) (f : M α) : M α
-  | [] => 0
-  | y :: t => if y = x ∧ t.head? ≠ some x then f t else 0
+noncomputable def gen (v : ℤ[X]) : SpecialLinearGroup (Fin 2) ℤ[X] :=
+  ⟨!![1 - v * X, X; -v ^ 2 * X, 1 + v * X], by rw [det_fin_two_of]; ring⟩
 
-def N (x : α) : R α where
-  toFun := Nf x
-  map_add' f g := by ext w; cases w <;> simp only [Nf, Pi.add_apply]
-                     · simp
-                     · split_ifs <;> simp
-  map_smul' c f := by ext w; cases w <;> simp [Nf]
+@[simp] lemma coe_gen (v : ℤ[X]) : (gen v).1 = !![1 - v * X, X; -v ^ 2 * X, 1 + v * X] := rfl
 
-lemma N_cons (x y : α) (t : List α) (f : M α) :
-    N x f (y :: t) = if y = x ∧ t.head? ≠ some x then f t else 0 := rfl
+noncomputable def rho : FreeGroup (Fin r) →* SpecialLinearGroup (Fin 2) ℤ[X] :=
+  FreeGroup.lift fun x => gen x.val
 
-lemma N_sq (x : α) : N x * N x = 0 := by
-  ext f w
-  cases w with
-  | nil => rfl
-  | cons y t =>
-    change N x (N x f) (y :: t) = 0
-    rw [N_cons]
-    split_ifs with h
-    · cases t with
-      | nil => rfl
-      | cons z s =>
-        rw [N_cons, if_neg]
-        rintro ⟨rfl, -⟩
-        exact h.2 rfl
-    · rfl
+lemma step (x : Fin r) (b : Bool) (L : List (Fin r × Bool)) :
+    let M := (rho (FreeGroup.mk L)).1
+    let N := (rho (FreeGroup.mk ((x, b) :: L))).1
+    let s := M 1 1 - x.val * M 0 1
+    N 0 1 = M 0 1 + C (cond b 1 (-1) : ℤ) * X * s ∧ N 1 1 - x.val * N 0 1 = s := by
+  intro M N s
+  have h : rho (FreeGroup.mk ((x, b) :: L)) = cond b (gen x.val) (gen x.val)⁻¹ * rho (FreeGroup.mk L) := by
+    simp [rho, FreeGroup.lift_mk]
+  cases b <;> simp [N, s, M, h, adjugate_fin_two, vecMul, dotProduct, Fin.sum_univ_two] <;> constructor <;> ring
 
-def unitN (x : α) : (R α)ˣ where
-  val := 1 + N x
-  inv := 1 - N x
-  val_inv := by have := N_sq x; noncomm_ring; rw [this]; simp
-  inv_val := by have := N_sq x; noncomm_ring; rw [this]; simp
+lemma grow {a s : ℤ[X]} {e : ℤ} (he : e * e = 1) (hs : s ≠ 0) (hd : a.natDegree ≤ s.natDegree + 1)
+    (h : 0 ≤ e * a.coeff (s.natDegree + 1) * s.leadingCoeff) :
+    (a + C e * X * s).natDegree = s.natDegree + 1 ∧
+      0 < e * (a + C e * X * s).leadingCoeff * s.leadingCoeff := by
+  have h' : 0 < e * (a + C e * X * s).coeff (s.natDegree + 1) * s.leadingCoeff := by
+    rw [coeff_add, mul_assoc (C e), coeff_C_mul, coeff_X_mul, coeff_natDegree]
+    nlinarith [mul_self_pos.2 (leadingCoeff_ne_zero.2 hs)]
+  have hn : (a + C e * X * s).natDegree = s.natDegree + 1 :=
+    natDegree_eq_of_le_of_coeff_ne_zero (natDegree_add_le_of_degree_le hd (by compute_degree!; omega))
+      fun h0 => by rw [h0, mul_zero, zero_mul] at h'; exact lt_irrefl _ h'
+  exact ⟨hn, by rwa [leadingCoeff, hn]⟩
 
-def rho : FreeGroup α →* (R α)ˣ := FreeGroup.lift unitN
-
-def dl : M α := fun w => if w = [] then 1 else 0
-
-lemma rho_cons (x : α) (b : Bool) (L : List (α × Bool)) (f : M α) (w : List α) :
-    (rho (FreeGroup.mk ((x, b) :: L)) : R α) f w =
-      (rho (FreeGroup.mk L) : R α) f w +
-        (if b then 1 else -1) * N x ((rho (FreeGroup.mk L) : R α) f) w := by
-  have h : FreeGroup.mk ((x, b) :: L) = FreeGroup.mk [(x, b)] * FreeGroup.mk L := rfl
-  rw [h, map_mul, Units.val_mul]
-  cases b
-  · have : rho (FreeGroup.mk [(x, false)]) = (unitN x)⁻¹ := by simp [rho, FreeGroup.lift_mk]
-    rw [this]
-    change ((1 - N x : R α) _) w = _
-    simp [sub_eq_add_neg]
-  · have : rho (FreeGroup.mk [(x, true)]) = unitN x := by simp [rho, FreeGroup.lift_mk]
-    rw [this]
-    change ((1 + N x : R α) _) w = _
-    simp
-
-lemma N_head {x : α} {t : List α} (h : t.head? ≠ some x) (f : M α) : N x f t = 0 := by
-  cases t with
-  | nil => rfl
-  | cons y s =>
-    rw [N_cons, if_neg]
-    rintro ⟨rfl, -⟩
-    exact h rfl
-
-lemma N_long {x : α} {f : M α} {n : ℕ} (h : ∀ w : List α, n < w.length → f w = 0) (w : List α)
-    (hw : n + 1 < w.length) : N x f w = 0 := by
-  cases w with
-  | nil => rfl
-  | cons y s =>
-    rw [N_cons]; split_ifs
-    · exact h s (by simpa using hw)
-    · rfl
-
-lemma invar (L : List (α × Bool)) : ∀ (x : α) (b : Bool), FreeGroup.IsReduced ((x, b) :: L) →
-    ∃ (t : List α) (e : ℤ), t.head? ≠ some x ∧
-      (rho (FreeGroup.mk ((x, b) :: L)) : R α) dl t ≠ 0 ∧
-      (rho (FreeGroup.mk ((x, b) :: L)) : R α) dl (x :: t)
-        = e * (rho (FreeGroup.mk ((x, b) :: L)) : R α) dl t ∧
-      0 < (if b then 1 else -1) * e ∧
-      (∀ w : List α, t.length + 1 < w.length → (rho (FreeGroup.mk ((x, b) :: L)) : R α) dl w = 0) ∧
-      ∀ w : List α, t.length < w.length → w.head? ≠ some x →
-        (rho (FreeGroup.mk ((x, b) :: L)) : R α) dl w = 0 := by
+lemma ping (L : List (Fin r × Bool)) : ∀ x b, FreeGroup.IsReduced ((x, b) :: L) →
+    let M := (rho (FreeGroup.mk ((x, b) :: L))).1
+    (M 0 1).natDegree = (M 1 1 - x.val * M 0 1).natDegree + 1 ∧
+      0 < cond b 1 (-1) * (M 0 1).leadingCoeff * (M 1 1 - x.val * M 0 1).leadingCoeff := by
   induction L with
   | nil =>
     intro x b _
-    have h1 : (rho (FreeGroup.mk ([] : List (α × Bool))) : R α) = 1 := by
-      rw [← FreeGroup.one_eq_mk, map_one]; rfl
-    refine ⟨[], if b then 1 else -1, by simp, ?_, ?_, by cases b <;> simp, ?_, ?_⟩
-    · rw [rho_cons, h1, N_head (by simp)]; simp [dl]
-    · rw [rho_cons, rho_cons, h1, N_head (t := []) (by simp), N_cons]; simp [dl]
-    · intro w hw
-      rw [rho_cons, h1, N_long (n := 0) _ w hw]
-      · have : w ≠ [] := by rintro rfl; simp at hw
-        simp [dl, this]
-      · intro v hv
-        have : v ≠ [] := by rintro rfl; simp at hv
-        simp [dl, this]
-    · intro w hw hx
-      have : w ≠ [] := by rintro rfl; simp at hw
-      rw [rho_cons, h1, N_head hx]
-      simp [dl, this]
+    dsimp only
+    rw [(step x b []).2, (step x b []).1, ← FreeGroup.one_eq_mk]
+    cases b <;> simp
   | cons p L ih =>
     obtain ⟨y, c⟩ := p
-    intro x b hred
-    unfold FreeGroup.IsReduced at hred
-    rw [List.isChain_cons_cons] at hred
-    obtain ⟨t, e, ht, h0, h1, h2, h3, h4⟩ := ih y c hred.2
+    intro x b h
+    rw [FreeGroup.isReduced_cons_cons] at h
+    obtain ⟨hd, hp⟩ := ih y c h.2
+    dsimp only
+    rw [(step x b _).2, (step x b _).1]
+    generalize (rho (FreeGroup.mk ((y, c) :: L))).1 = M at hd hp ⊢
+    have he : (cond b 1 (-1) : ℤ) * cond b 1 (-1) = 1 := by cases b <;> rfl
     by_cases hxy : x = y
     · subst hxy
-      have hbc : b = c := hred.1 rfl
-      subst hbc
-      refine ⟨t, e + if b then 1 else -1, ht, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [rho_cons, N_head ht]; simpa using h0
-      · rw [rho_cons, rho_cons x b _ _ t, N_head ht, N_cons, if_pos (And.intro rfl ht), h1]; ring
-      · cases b <;> simp at h2 ⊢ <;> omega
-      · intro w hw
-        rw [rho_cons, h3 w hw]
-        cases w with
-        | nil => simp at hw
-        | cons z s =>
-          rw [N_cons]
-          by_cases h5 : z = x ∧ s.head? ≠ some x
-          · rw [if_pos h5, h4 s (by simpa using hw) h5.2]; simp
-          · rw [if_neg h5]; simp
-      · intro w hw hx
-        rw [rho_cons, h4 w hw hx, N_head hx]; simp
-    · have hh : (y :: t).head? ≠ some x := by simpa using fun h => hxy h.symm
-      have hne : (rho (FreeGroup.mk ((y, c) :: L)) : R α) dl (y :: t) ≠ 0 := by
-        rw [h1]
-        refine mul_ne_zero ?_ h0
-        rintro rfl; simp at h2
-      refine ⟨y :: t, if b then 1 else -1, hh, ?_, ?_, by cases b <;> simp, ?_, ?_⟩
-      · rw [rho_cons, N_head hh]; simpa using hne
-      · rw [rho_cons, rho_cons x b _ _ (y :: t), N_head hh, N_cons, if_pos (And.intro rfl hh),
-          h3 _ (by simp)]; ring
-      · intro w hw
-        rw [rho_cons, h3 w (by simp at hw; omega), N_long h3 w (by simpa using hw)]; simp
-      · intro w hw hx
-        rw [rho_cons, h3 w (by simpa using hw), N_head hx]; simp
+      obtain rfl := h.1 rfl
+      refine grow he (fun h0 => by simp [h0] at hp) hd.le ?_
+      rw [← hd, coeff_natDegree]; exact hp.le
+    · have hs : (M 1 1 - x.val * M 0 1).natDegree = (M 0 1).natDegree := by
+        have := Fin.val_ne_of_ne hxy
+        have hv : (y.val : ℤ) - x.val ≠ 0 := by omega
+        rw [show M 1 1 - x.val * M 0 1 = C ((y.val : ℤ) - x.val) * M 0 1 + (M 1 1 - y.val * M 0 1) by
+          simp; ring, natDegree_add_eq_left_of_natDegree_lt] <;> rw [natDegree_C_mul hv]
+        omega
+      refine grow he (fun h0 => ?_) (by omega) (by simp [hs])
+      rw [h0, natDegree_zero] at hs; omega
 
-/-- a nontrivial element moves `dl` -/
-lemma faithful (g : FreeGroup α) (hg : g ≠ 1) : ∃ w, ((rho g : R α) - 1) dl w ≠ 0 := by
-  have hm : FreeGroup.mk g.toWord = g := FreeGroup.mk_toWord
-  have hr : FreeGroup.IsReduced g.toWord := FreeGroup.isReduced_toWord
-  cases h : g.toWord with
-  | nil => exact absurd (FreeGroup.toWord_eq_nil_iff.1 h) hg
-  | cons p L =>
-    obtain ⟨x, b⟩ := p
-    rw [h] at hm hr
-    obtain ⟨t, e, -, h0, h1, h2, -, -⟩ := invar L x b hr
-    rw [hm] at h0 h1
-    refine ⟨x :: t, ?_⟩
-    change (rho g : R α) dl (x :: t) - dl (x :: t) ≠ 0
-    rw [h1]
-    have : e ≠ 0 := by rintro rfl; simp at h2
-    simpa [dl] using And.intro this h0
-
-/-- operators that raise the vanishing order by at least `m` -/
-def J (α : Type) (m : ℕ) : Submodule ℤ (R α) where
-  carrier := {T | ∀ (j : ℕ) (f : M α), (∀ w, w.length < j → f w = 0) →
-    ∀ w, w.length < j + m → T f w = 0}
-  add_mem' := by
-    intro S T hS hT j f hf w hw
-    change S f w + T f w = 0
-    rw [hS j f hf w hw, hT j f hf w hw, add_zero]
-  zero_mem' := by intro j f _ w _; rfl
-  smul_mem' := by
-    intro c T hT j f hf w hw
-    change c • T f w = 0
-    rw [hT j f hf w hw, smul_zero]
-
-omit [DecidableEq α] in
-lemma J_mul {m n : ℕ} {S T : R α} (hS : S ∈ J α m) (hT : T ∈ J α n) : S * T ∈ J α (n + m) := by
-  intro j f hf w hw
-  exact hS (j + n) (T f) (hT j f hf) w (by omega)
-
-omit [DecidableEq α] in
-lemma J_anti {m n : ℕ} (h : m ≤ n) : J α n ≤ J α m :=
-  fun _ hT j f hf w hw => hT j f hf w (by omega)
-
-omit [DecidableEq α] in
-lemma one_mem : (1 : R α) ∈ J α 0 := fun _ _ hf w hw => hf w (by simpa using hw)
-
-omit [DecidableEq α] in
-lemma J_div {m : ℕ} {T : R α} {d : ℤ} (hd : d ≠ 0) (h : d • T ∈ J α m) : T ∈ J α m := by
-  intro j f hf w hw
-  have : d • T f w = 0 := h j f hf w hw
-  simpa [hd] using this
-
-lemma N_mem (x : α) : N x ∈ J α 1 := by
-  intro j f hf w hw
-  cases w with
-  | nil => rfl
-  | cons y t =>
-    rw [N_cons]; split_ifs
-    · exact hf t (by simp at hw; omega)
-    · rfl
-
-lemma rho_mem (g : FreeGroup α) : (rho g : R α) - 1 ∈ J α 1 := by
-  induction g using FreeGroup.induction_on with
-  | C1 => simp
-  | of x =>
-    have : (rho (FreeGroup.of x) : R α) - 1 = N x := by
-      simp [rho, unitN]
-    rw [this]; exact N_mem x
-  | inv_of x _ =>
-    have : (rho (FreeGroup.of x)⁻¹ : R α) - 1 = - N x := by
-      simp [rho, unitN]
-    rw [this]; exact neg_mem (N_mem x)
-  | mul a b ha hb =>
-    have : (rho (a * b) : R α) - 1
-        = ((rho a : R α) - 1) * ((rho b : R α) - 1) + ((rho a : R α) - 1) + ((rho b : R α) - 1) := by
-      rw [map_mul, Units.val_mul]; noncomm_ring
-    rw [this]
-    exact add_mem (add_mem (J_anti (by omega) (J_mul ha hb)) ha) hb
-
-/-- `ρ g = 1 + c U` up to order `m + 1` -/
-def C (U : R α) (m : ℕ) (g : FreeGroup α) (c : ℤ) : Prop :=
-  (rho g : R α) - 1 - c • U ∈ J α (m + 1)
-
-section
-variable {U : R α} {m : ℕ} (hU : U ∈ J α m) (hm : 1 ≤ m)
-include hU hm
-
-lemma C_mem {g : FreeGroup α} {c : ℤ} (h : C U m g c) : (rho g : R α) - 1 ∈ J α m := by
-  have := add_mem (J_anti (Nat.le_succ m) h) ((J α m).smul_mem c hU)
-  simpa using this
-
-lemma C_mul {g h : FreeGroup α} {c d : ℤ} (hg : C U m g c) (hh : C U m h d) :
-    C U m (g * h) (c + d) := by
-  have e : (rho (g * h) : R α) - 1 - (c + d) • U
-      = ((rho g : R α) - 1) * ((rho h : R α) - 1) + ((rho g : R α) - 1 - c • U)
-        + ((rho h : R α) - 1 - d • U) := by
-    rw [map_mul, Units.val_mul, add_smul]; noncomm_ring
-  unfold C
-  rw [e]
-  exact add_mem (add_mem (J_anti (by omega) (J_mul (C_mem hU hm hg) (C_mem hU hm hh))) hg) hh
-
-lemma C_inv {g : FreeGroup α} {c : ℤ} (hg : C U m g c) : C U m g⁻¹ (-c) := by
-  have e : (rho g⁻¹ : R α) - 1 - (-c) • U
-      = -(((rho g : R α) - 1) * ((rho g⁻¹ : R α) - 1)) - ((rho g : R α) - 1 - c • U) := by
-    have h1 : (rho g : R α) * (rho g⁻¹ : R α) = 1 := by
-      rw [← Units.val_mul, ← map_mul, mul_inv_cancel, map_one]; rfl
-    rw [sub_mul, mul_sub, h1, neg_smul]; noncomm_ring
-  unfold C
-  rw [e]
-  exact sub_mem (neg_mem (J_anti (by omega) (J_mul (C_mem hU hm hg) (rho_mem g⁻¹)))) hg
-
-omit hU hm in
-lemma C_one : C U m 1 0 := by simp [C]
-
-lemma C_zpow {g : FreeGroup α} {c : ℤ} (hg : C U m g c) (k : ℤ) : C U m (g ^ k) (k * c) := by
-  induction k using Int.induction_on with
-  | zero => simpa using C_one
-  | succ k ih =>
-    rw [zpow_add_one, add_mul, one_mul]; exact C_mul hU hm ih hg
-  | pred k ih =>
-    rw [zpow_sub_one, sub_mul, one_mul, sub_eq_add_neg]; exact C_mul hU hm ih (C_inv hU hm hg)
-
-lemma C_conj {g : FreeGroup α} {c : ℤ} (hg : C U m g c) (x : FreeGroup α) :
-    C U m (x * g * x⁻¹) c := by
-  have e : (rho (x * g * x⁻¹) : R α) - 1 - c • U
-      = (((rho x : R α) - 1) * ((rho g : R α) - 1)) * (rho x⁻¹ : R α)
-        + ((rho g : R α) - 1) * ((rho x⁻¹ : R α) - 1) + ((rho g : R α) - 1 - c • U) := by
-    have h1 : (rho x : R α) * (rho x⁻¹ : R α) = 1 := by
-      rw [← Units.val_mul, ← map_mul, mul_inv_cancel, map_one]; rfl
-    have h2 : (rho (x * g * x⁻¹) : R α) = rho x * rho g * (rho x⁻¹ : R α) := by
-      simp only [map_mul, Units.val_mul]
-    have h3 : (rho x : R α) * rho g * (rho x⁻¹ : R α) - 1
-        = (rho x : R α) * ((rho g : R α) - 1) * (rho x⁻¹ : R α) := by
-      rw [mul_sub, sub_mul, mul_one, h1]
-    rw [h2, h3]; noncomm_ring
-  have h0 : (rho x⁻¹ : R α) ∈ J α 0 := by
-    have := add_mem (J_anti (Nat.zero_le 1) (rho_mem x⁻¹)) one_mem
-    simpa using this
-  have hm' := C_mem hU hm hg
-  unfold C
-  rw [e]
-  refine add_mem (add_mem ?_ (J_anti (by omega) (J_mul hm' (rho_mem x⁻¹)))) hg
-  exact J_anti (by omega) (J_mul (J_mul (rho_mem x) hm') h0)
-
-lemma C_list {u : FreeGroup α} (hu : C U m u 1) (X : FreeGroup α) (L : List (FreeGroup α × ℤ)) :
-    C U m ((L.map fun p => p.1 * (X⁻¹ * u ^ p.2 * X)).prod * ((L.map Prod.fst).prod)⁻¹)
-      (L.map Prod.snd).sum := by
-  induction L with
-  | nil => simpa using C_one
-  | cons p L ih =>
-    have h1 := C_conj hU hm (C_zpow hU hm hu p.2) X⁻¹
-    rw [inv_inv, mul_one] at h1
-    have h2 := C_conj hU hm (C_mul hU hm h1 ih) p.1
-    simp only [List.map_cons, List.prod_cons, List.sum_cons]
-    convert h2 using 1
-    group
-
-end
-
-/-- the lowest order term of a nontrivial element -/
-lemma order (u : FreeGroup α) (hu : u ≠ 1) :
-    ∃ m, 1 ≤ m ∧ (rho u : R α) - 1 ∈ J α m ∧ (rho u : R α) - 1 ∉ J α (m + 1) := by
+lemma central (u : FreeGroup (Fin r)) (hu : u ≠ 1) :
+    ∃ (G : Type) (_ : Group G) (φ : FreeGroup (Fin r) →* G),
+      (∀ g, Commute (φ u) (φ g)) ∧ ¬IsOfFinOrder (φ u) := by
   classical
-  have hex : ∃ m, (rho u : R α) - 1 ∉ J α m := by
-    obtain ⟨w, hw⟩ := faithful u hu
-    exact ⟨w.length + 1, fun h => hw (h 0 dl (by simp) w (by omega))⟩
-  have h1 := Nat.find_spec hex
-  have h2 : 2 ≤ Nat.find hex := by
-    by_contra h
-    exact h1 (J_anti (by omega) (rho_mem u))
-  refine ⟨Nat.find hex - 1, by omega, not_not.1 (Nat.find_min hex (by omega)), ?_⟩
-  rwa [Nat.sub_add_cancel (by omega)]
-
-lemma same_exp (u : FreeGroup α) (hu : u ≠ 1) (L : List (FreeGroup α × ℤ)) (b V T : FreeGroup α)
-    (l k : ℤ) (h1 : (L.map fun p => p.1 * (V⁻¹ * u ^ p.2 * V)).prod * b = u ^ l)
-    (h2 : (L.map fun p => p.1 * (T⁻¹ * u ^ p.2 * T)).prod * b = u ^ k) : l = k := by
-  obtain ⟨m, hm, hU, hU'⟩ := order u hu
-  have hu1 : C ((rho u : R α) - 1) m u 1 := by simp [C]
-  have c1 := C_mul hU hm (C_list hU hm hu1 V L) (C_inv hU hm (C_list hU hm hu1 T L))
-  have c2 := C_zpow hU hm hu1 (l - k)
-  have e : (L.map fun p => p.1 * (V⁻¹ * u ^ p.2 * V)).prod * ((L.map Prod.fst).prod)⁻¹ *
-      ((L.map fun p => p.1 * (T⁻¹ * u ^ p.2 * T)).prod * ((L.map Prod.fst).prod)⁻¹)⁻¹ = u ^ (l - k) := by
-    rw [zpow_sub, ← h1, ← h2]; group
-  rw [e, add_neg_cancel] at c1
-  have c3 := sub_mem c1 c2
-  by_contra hne
-  refine hU' (J_div (sub_ne_zero.2 hne) ?_)
-  convert c3 using 1
-  simp
+  obtain ⟨A, hA⟩ : ∃ A, (rho u).1 = 1 + A := ⟨_, (add_sub_cancel _ _).symm⟩
+  have h01 : A 0 1 ≠ 0 := by
+    cases h : u.toWord with
+    | nil => exact absurd (FreeGroup.toWord_eq_nil_iff.1 h) hu
+    | cons p L =>
+      have := (ping L p.1 p.2 (h ▸ FreeGroup.isReduced_toWord)).1
+      rw [← h, FreeGroup.mk_toWord, hA] at this
+      exact fun h0 => by simp [h0] at this
+  have hX : ∀ g : FreeGroup (Fin r), ∀ i j, X ∣ ((rho g).1 - 1) i j := fun g i j => by
+    have h : (SpecialLinearGroup.map (evalRingHom 0)).comp rho = (1 : FreeGroup (Fin r) →* _) :=
+      FreeGroup.ext_hom _ _ fun x => by
+        ext i j; fin_cases i <;> fin_cases j <;> simp [rho]
+    have h2 : (evalRingHom 0).mapMatrix ((rho g).1 - 1) = 0 := by
+      rw [map_sub, map_one, sub_eq_zero]
+      exact congrArg Subtype.val (DFunLike.congr_fun h g)
+    rw [X_dvd_iff, coeff_zero_eq_eval_zero]
+    exact congrFun₂ h2 i j
+  have hex : ∃ m, ∃ i j, (A i j).coeff m ≠ 0 :=
+    ⟨_, 0, 1, leadingCoeff_ne_zero.2 h01⟩
+  obtain ⟨i, j, hij⟩ := Nat.find_spec hex
+  have hlow : ∀ i j, X ^ Nat.find hex ∣ A i j := fun i j =>
+    X_pow_dvd_iff.2 fun d hd => by_contra fun h => Nat.find_min hex hd ⟨i, j, h⟩
+  have h0 : Nat.find hex ≠ 0 := fun h => by
+    rw [h] at hij
+    exact hij (X_dvd_iff.1 (by simpa [hA] using hX u i j))
+  generalize Nat.find hex = m at hij hlow h0
+  let q := Ideal.Quotient.mk (Ideal.span {(X : ℤ[X]) ^ (m + 1)})
+  have hmul : ∀ Q : Matrix (Fin 2) (Fin 2) ℤ[X], (∀ i j, X ∣ Q i j) →
+      q.mapMatrix A * q.mapMatrix Q = 0 ∧ q.mapMatrix Q * q.mapMatrix A = 0 := by
+    intro Q hQ
+    simp only [← map_mul]
+    constructor <;> ext i j <;> refine Ideal.Quotient.eq_zero_iff_mem.2
+      (Ideal.mem_span_singleton.2 ?_) <;> rw [mul_apply] <;> refine Finset.dvd_sum fun k _ => ?_
+    · rw [pow_succ]; exact mul_dvd_mul (hlow i k) (hQ k j)
+    · rw [pow_succ']; exact mul_dvd_mul (hQ i k) (hlow k j)
+  refine ⟨_, inferInstance, (SpecialLinearGroup.map q).comp rho, fun g => Subtype.ext ?_, fun h => ?_⟩
+  · have h := hmul _ (hX g)
+    have c : Commute (q.mapMatrix (1 + A)) (q.mapMatrix (1 + ((rho g).1 - 1))) := by
+      simp only [map_add, map_one]
+      exact (Commute.one_left _).add_left ((Commute.one_right _).add_right (h.1.trans h.2.symm))
+    rw [← hA, add_sub_cancel] at c
+    exact c
+  · obtain ⟨n, hn, h⟩ := isOfFinOrder_iff_pow_eq_one.1 h
+    have hN := (hmul A fun i j => (dvd_pow_self X h0).trans (hlow i j)).1
+    replace h : q.mapMatrix (rho u).1 ^ n = 1 := congrArg Subtype.val h
+    rw [hA, map_add, map_one] at h
+    generalize hN' : q.mapMatrix A = N at h hN
+    have hp : ∀ k : ℕ, (1 + N) ^ k = 1 + k • N := fun k => by
+      induction k with
+      | zero => simp
+      | succ k ih => simp [pow_succ, ih, add_mul, mul_add, mul_assoc, hN, add_assoc]
+    rw [hp, add_eq_left] at h
+    subst hN'
+    have : q (n • A i j) = 0 := by rw [map_nsmul]; exact congrFun₂ h i j
+    rw [Ideal.Quotient.eq_zero_iff_mem, Ideal.mem_span_singleton, X_pow_dvd_iff] at this
+    simpa [hij, hn.ne'] using this m (by omega)
 
 end W6g
-
-open OMA.S_mo_125844_c2 in
-lemma W6g.W_eq {r n : ℕ} (a : Fin (n + 1) → FreeGroup (Fin r)) (k : Fin n → ℤ)
-    (u X : FreeGroup (Fin r)) :
-    W a k u X = ((List.ofFn fun i : Fin n => (a i.castSucc, k i)).map
-      fun p => p.1 * (X⁻¹ * u ^ p.2 * X)).prod * a (Fin.last n) := by
-  rw [List.map_ofFn]; rfl
 
 theorem OMA.solution : type_of% @OMA.S_mo_125844_c2.main := by
   have key : ∀ (r n : ℕ) (a : Fin (n + 1) → FreeGroup (Fin r)) (k : Fin n → ℤ)
       (u : FreeGroup (Fin r)), u ≠ 1 → ∀ (V T : FreeGroup (Fin r)) (l m : ℤ),
       OMA.S_mo_125844_c2.W a k u V = u ^ l → OMA.S_mo_125844_c2.W a k u T = u ^ m → l = m := by
     intro r n a k u hu V T l m h1 h2
-    rw [W6g.W_eq] at h1 h2
-    exact W6g.same_exp u hu _ _ V T l m h1 h2
+    obtain ⟨G, _, φ, hc, hi⟩ := W6g.central u hu
+    have hW : ∀ Y, φ (OMA.S_mo_125844_c2.W a k u Y) = φ (OMA.S_mo_125844_c2.W a k u 1) := fun Y => by
+      have h : ∀ Z (i : ℤ), (φ Z)⁻¹ * φ u ^ i * φ Z = φ u ^ i := fun Z i =>
+        ((hc Z).symm.zpow_right i).inv_mul_cancel
+      simp [OMA.S_mo_125844_c2.W, map_list_prod, Function.comp_def, h]
+    refine injective_zpow_iff_not_isOfFinOrder.2 hi ?_
+    show φ u ^ l = φ u ^ m
+    rw [← map_zpow, ← map_zpow, ← h1, ← h2, hW V, hW T]
   refine ⟨key, ?_, ?_⟩
   · rintro r a k u hu hk V T ⟨l, h1⟩ ⟨m, h2⟩
-    have hlm := key r 1 a k u hu V T l m h1 h2
-    subst hlm
+    obtain rfl := key r 1 a k u hu V T l m h1 h2
     have h3 := h1.trans h2.symm
     simp only [OMA.S_mo_125844_c2.W, List.ofFn_succ, List.ofFn_zero, List.prod_cons, List.prod_nil,
       mul_one] at h3
-    have h4 := mul_left_cancel (mul_right_cancel h3)
-    refine zpow_left_injective hk ?_
     have hc : ∀ X : FreeGroup (Fin r), (X⁻¹ * u * X) ^ k 0 = X⁻¹ * u ^ k 0 * X := fun X => by
-      have := conj_zpow (i := k 0) (a := X⁻¹) (b := u)
-      rwa [inv_inv] at this
-    change (V⁻¹ * u * V) ^ k 0 = (T⁻¹ * u * T) ^ k 0
-    rw [hc, hc]; exact h4
+      simpa using conj_zpow (i := k 0) (a := X⁻¹) (b := u)
+    exact zpow_left_injective hk <| (hc V).trans <|
+      (mul_left_cancel (mul_right_cancel h3)).trans (hc T).symm
   · have hx : (FreeGroup.of 0 : FreeGroup (Fin 2)) ≠ 1 := FreeGroup.of_ne_one 0
     refine ⟨fun _ => FreeGroup.of 0, fun _ => 0, FreeGroup.of 0, fun _ => hx, hx, rfl,
       fun X => ⟨2, ?_⟩, ?_⟩
     · simp [OMA.S_mo_125844_c2.W, zpow_ofNat, pow_two]
     · refine Set.infinite_of_injective_forall_mem
-        (f := fun n : ℕ => (FreeGroup.of 1 ^ n)⁻¹ * FreeGroup.of 0 * FreeGroup.of 1 ^ n) ?_
-        fun n => ⟨FreeGroup.of 1 ^ n, rfl⟩
-      intro n m h
-      let φ : FreeGroup (Fin 2) →* Equiv.Perm ℚ :=
-        FreeGroup.lift ![Equiv.addRight 1, Equiv.mulLeft₀ 2 two_ne_zero]
-      have h0 : ∀ q, φ (FreeGroup.of 0) q = q + 1 := fun q => by simp [φ]
-      have h1 : ∀ q, φ (FreeGroup.of 1) q = 2 * q := fun q => by simp [φ]
-      have hp : ∀ (k : ℕ) (q : ℚ), (φ (FreeGroup.of 1) ^ k) q = 2 ^ k * q := by
-        intro k
-        induction k with
-        | zero => simp
-        | succ k ih => intro q; rw [pow_succ, Equiv.Perm.mul_apply, h1, ih]; ring
-      have hc : ∀ k : ℕ, 2 ^ k * φ ((FreeGroup.of 1 ^ k)⁻¹ * FreeGroup.of 0 * FreeGroup.of 1 ^ k) 0
-          = 1 := by
-        intro k
-        rw [← hp, ← Equiv.Perm.mul_apply, ← map_pow, ← map_mul, mul_assoc, mul_inv_cancel_left,
-          map_mul, map_pow, Equiv.Perm.mul_apply, hp, h0]
-        simp
-      have e1 := hc n
-      have e2 := hc m
-      simp only at h
-      rw [h] at e1
-      have hne : φ ((FreeGroup.of 1 ^ m)⁻¹ * FreeGroup.of 0 * FreeGroup.of 1 ^ m) 0 ≠ 0 := by
-        intro h3; rw [h3, mul_zero] at e2; exact zero_ne_one e2
-      have h4 : (2 : ℚ) ^ n = 2 ^ m := mul_right_cancel₀ hne (e1.trans e2.symm)
-      exact pow_right_injective₀ (by norm_num) (by norm_num) h4
+        (f := fun n : ℤ => (FreeGroup.of 1 ^ n)⁻¹ * FreeGroup.of 0 * FreeGroup.of 1 ^ n)
+        (fun n m h => ?_) fun n => ⟨_, rfl⟩
+      have := congr(FreeGroup.lift ![Equiv.swap (0 : ℤ) 1, Equiv.addRight 1] $h (-n))
+      simp [Equiv.swap_apply_def] at this
+      split_ifs at this <;> omega
