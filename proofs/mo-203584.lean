@@ -5,7 +5,7 @@ import OMAStatements.S_mo_203584
 
 namespace OMA.Mo203584
 
-open ContinuousLinearMap
+open ContinuousLinearMap ComplexStarModule
 open scoped InnerProductSpace
 
 -- The Hilbert norm gives the same topology as the ordinary product.
@@ -25,23 +25,18 @@ lemma pair_smul (z : ℂ) (x : Pair H) :
 
 noncomputable instance : Module ℂ (Pair H) where
   one_smul x := by
-    rw [pair_smul]
-    simp only [Complex.one_re, Complex.one_im, one_smul, zero_smul, sub_zero, zero_add]
-    exact WithLp.toLp_ofLp 2 x
+    apply WithLp.ofLp_injective
+    apply Prod.ext <;> simp [pair_smul]
   mul_smul z w x := by
     apply WithLp.ofLp_injective
-    simp only [pair_smul, WithLp.ofLp_toLp, WithLp.toLp_fst, WithLp.toLp_snd,
-      Complex.mul_re, Complex.mul_im]
-    apply Prod.ext <;> dsimp <;> module
+    apply Prod.ext <;> simp [pair_smul] <;> module
   smul_zero z := by simp [pair_smul]
   smul_add z x y := by
     apply WithLp.ofLp_injective
-    simp only [pair_smul, WithLp.ofLp_toLp, WithLp.add_fst, WithLp.add_snd]
-    apply Prod.ext <;> dsimp <;> module
+    apply Prod.ext <;> simp [pair_smul] <;> module
   add_smul z w x := by
     apply WithLp.ofLp_injective
-    simp only [pair_smul, WithLp.ofLp_toLp, Complex.add_re, Complex.add_im]
-    apply Prod.ext <;> dsimp <;> module
+    apply Prod.ext <;> simp [pair_smul] <;> module
   zero_smul x := by simp [pair_smul]
 
 noncomputable def pairInner (x y : Pair H) : ℂ :=
@@ -53,33 +48,19 @@ noncomputable instance : InnerProductSpace ℂ (Pair H) where
     change ‖x‖ ^ 2 = (pairInner x x).re
     simp [pairInner, WithLp.prod_norm_sq_eq_of_L2]
   conj_inner_symm x y := by
-    apply Complex.ext <;> simp only [pairInner, Complex.conj_re,
-      Complex.conj_im]
-    · rw [real_inner_comm y.fst x.fst, real_inner_comm y.snd x.snd]
-    · rw [real_inner_comm y.fst x.snd, real_inner_comm y.snd x.fst]
-      ring
+    apply Complex.ext <;> simp [pairInner, real_inner_comm]
   add_left x y z := by
-    apply Complex.ext <;> simp only [pairInner, WithLp.add_fst, WithLp.add_snd,
-      inner_add_left, Complex.add_re, Complex.add_im] <;> ring
+    apply Complex.ext <;> simp [pairInner, inner_add_left] <;> ring
   smul_left x y z := by
-    apply Complex.ext <;> simp only [pairInner, pair_smul, WithLp.toLp_fst, WithLp.toLp_snd,
-      inner_add_left, inner_sub_left, real_inner_smul_left, Complex.mul_re,
-      Complex.mul_im, Complex.conj_re, Complex.conj_im] <;> ring
+    apply Complex.ext <;> simp [pairInner, pair_smul, inner_add_left, inner_sub_left,
+      real_inner_smul_left] <;> ring
   norm_smul_le z x := by
     apply le_of_pow_le_pow_left₀ two_ne_zero (by positivity)
-    rw [mul_pow, Complex.sq_norm]
-    rw [WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2]
-    simp only [pair_smul, WithLp.toLp_fst, WithLp.toLp_snd,
-      ← real_inner_self_eq_norm_sq, inner_add_left, inner_add_right, inner_sub_left,
-      inner_sub_right, real_inner_smul_left, real_inner_smul_right, Complex.normSq_apply]
-    rw [real_inner_comm x.snd x.fst]
-    ring_nf
-    rfl
-
-lemma pair_ofReal (a : ℝ) (x : Pair H) :
-    (a : ℂ) • x = WithLp.toLp 2 (a • x.fst, a • x.snd) := by
-  rw [pair_smul]
-  simp
+    simp only [mul_pow, Complex.sq_norm, Complex.normSq_apply, WithLp.prod_norm_sq_eq_of_L2,
+      pair_smul, WithLp.toLp_fst, WithLp.toLp_snd, norm_add_sq_real, norm_sub_sq_real,
+      norm_smul, real_inner_smul_left, real_inner_smul_right, Real.norm_eq_abs, sq_abs]
+    apply le_of_eq
+    ring
 
 lemma pair_I (x : Pair H) :
     Complex.I • x = WithLp.toLp 2 (-x.snd, x.fst) := by
@@ -91,55 +72,24 @@ section Model
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
-noncomputable abbrev pairEquiv : Pair H ≃L[ℝ] (H × H) :=
-  WithLp.prodContinuousLinearEquiv 2 ℝ H H
-
 noncomputable instance : IsScalarTower ℝ ℂ (Pair H) where
   smul_assoc a z x := by
-    rw [Complex.real_smul, mul_smul, pair_ofReal]
+    rw [Complex.real_smul, mul_smul, pair_smul (a : ℂ)]
+    simp
     rfl
 
 noncomputable def pairLift (T : H →L[ℝ] H) : Pair H →L[ℂ] Pair H where
   toFun x := WithLp.toLp 2 (T x.fst, T x.snd)
-  map_add' x y := by
-    apply WithLp.ofLp_injective
-    simp
-  map_smul' z x := by
-    rw [pair_smul, pair_smul]
-    simp
-  cont := by
-    let e : Pair H ≃L[ℝ] (H × H) := pairEquiv
-    exact e.symm.continuous.comp ((T.prodMap T).continuous.comp e.continuous)
-
-@[simp] lemma pairLift_apply (T : H →L[ℝ] H) (x : Pair H) :
-    pairLift T x = WithLp.toLp 2 (T x.fst, T x.snd) := rfl
+  map_add' x y := WithLp.ofLp_injective 2 (by simp)
+  map_smul' z x := by simp [pair_smul]
+  cont := by fun_prop
 
 noncomputable def pairIso (u : H ≃ₗᵢ[ℝ] H) : Pair H ≃ₗᵢ[ℂ] Pair H where
-  toLinearEquiv := {
-    (pairLift (u : H →L[ℝ] H)).toLinearMap with
-    invFun := pairLift (u.symm : H →L[ℝ] H)
-    left_inv := by
-      intro x
-      apply WithLp.ofLp_injective
-      simpa using (Prod.eta (WithLp.ofLp x))
-    right_inv := by
-      intro x
-      apply WithLp.ofLp_injective
-      simpa using (Prod.eta (WithLp.ofLp x)) }
-  norm_map' x := by
-    apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-    change ‖pairLift (u : H →L[ℝ] H) x‖ ^ 2 = ‖x‖ ^ 2
-    simp [WithLp.prod_norm_sq_eq_of_L2]
+  __ := LinearIsometryEquiv.withLpProdCongr 2 u u
+  map_smul' := (pairLift (u : H →L[ℝ] H)).map_smul
 
 @[simp] lemma pairIso_apply (u : H ≃ₗᵢ[ℝ] H) (x : Pair H) :
     pairIso u x = WithLp.toLp 2 (u x.fst, u x.snd) := rfl
-
-lemma pairIso_symm (u : H ≃ₗᵢ[ℝ] H) : pairIso u.symm = (pairIso u).symm := by
-  ext x
-  rfl
-
-noncomputable def realView (W : Submodule ℂ (Pair H)) : Submodule ℝ (H × H) :=
-  (W.restrictScalars ℝ).comap (pairEquiv (H := H)).symm.toLinearEquiv.toLinearMap
 
 def complexView (W : Submodule ℝ (H × H))
     (hJ : ∀ p ∈ W, (-p.2, p.1) ∈ W) : Submodule ℂ (Pair H) where
@@ -147,20 +97,11 @@ def complexView (W : Submodule ℝ (H × H))
   zero_mem' := W.zero_mem
   add_mem' := W.add_mem
   smul_mem' z x hx := by
-    change WithLp.ofLp x ∈ W at hx
-    change WithLp.ofLp (z • x) ∈ W
-    rw [pair_smul, WithLp.ofLp_toLp]
-    have h := W.add_mem (W.smul_mem z.re hx)
-      (W.smul_mem z.im (hJ _ hx))
-    change z.re • (x.fst, x.snd) + z.im • (-x.snd, x.fst) ∈ W at h
-    simpa only [Prod.smul_mk, Prod.mk_add_mk, smul_neg, sub_eq_add_neg, add_comm] using h
+    change (z • x).ofLp ∈ W
+    convert W.add_mem (W.smul_mem z.re (x := x.ofLp) hx) (W.smul_mem z.im (hJ x.ofLp hx)) using 1
+    apply Prod.ext <;> simp [pair_smul, sub_eq_add_neg, add_comm]
 
 variable {G : Type*} [Group G]
-
-lemma pairIso_inv (ρ : G →* (H ≃ₗᵢ[ℝ] H)) (g : G) :
-    pairIso (ρ g⁻¹) = (pairIso (ρ g)).symm := by
-  rw [map_inv]
-  exact pairIso_symm (ρ g)
 
 lemma irreducible_pair (ρ : G →* (H ≃ₗᵢ[ℝ] H)) :
     (∀ W : Submodule ℝ (H × H), IsClosed (W : Set (H × H)) →
@@ -170,44 +111,22 @@ lemma irreducible_pair (ρ : G →* (H ≃ₗᵢ[ℝ] H)) :
       (∀ g p, p ∈ W → pairIso (ρ g) p ∈ W) → W = ⊥ ∨ W = ⊤) := by
   constructor
   · intro h W hc hW
-    have hc' : IsClosed (realView W : Set (H × H)) :=
-      hc.preimage (pairEquiv (H := H)).symm.continuous
-    have hJ' (p : H × H) (hp : p ∈ realView W) : (-p.2, p.1) ∈ realView W := by
-      change WithLp.toLp 2 p ∈ W at hp
-      change WithLp.toLp 2 (-p.2, p.1) ∈ W
-      simpa only [pair_I, WithLp.toLp_fst, WithLp.toLp_snd] using W.smul_mem Complex.I hp
-    have hG' (g : G) (p : H × H) (hp : p ∈ realView W) :
-        (ρ g p.1, ρ g p.2) ∈ realView W := hW g (WithLp.toLp 2 p) hp
-    rcases h (realView W) hc' hJ' hG' with hbot | htop
-    · left
-      apply le_antisymm _ bot_le
-      intro x hx
-      have hmem : WithLp.ofLp x ∈ realView W := by
-        change WithLp.toLp 2 (WithLp.ofLp x) ∈ W
-        rwa [WithLp.toLp_ofLp]
-      have hz : WithLp.ofLp x = 0 := by simpa [hbot] using hmem
-      exact WithLp.ofLp_injective 2 hz
-    · right
-      apply top_unique
-      intro x _
-      have hx : WithLp.ofLp x ∈ realView W := by simp [htop]
-      exact hx
+    let V : Submodule ℝ (H × H) :=
+      (W.restrictScalars ℝ).comap (WithLp.linearEquiv 2 ℝ (H × H)).symm.toLinearMap
+    rcases h V (hc.preimage (WithLp.prod_continuous_toLp 2 H H))
+      (fun p hp => show WithLp.toLp 2 (-p.2, p.1) ∈ W by
+        simpa only [pair_I, WithLp.toLp_fst, WithLp.toLp_snd] using
+          W.smul_mem Complex.I (x := .toLp 2 p) hp)
+      (fun g p hp => hW g (.toLp 2 p) hp) with hV | hV
+    · exact .inl <| (Submodule.eq_bot_iff _).2 fun x hx =>
+        WithLp.ofLp_injective 2 ((Submodule.eq_bot_iff _).1 hV x.ofLp hx)
+    · exact .inr <| Submodule.eq_top_iff'.2 fun x => Submodule.eq_top_iff'.1 hV x.ofLp
   · intro h W hc hJ hG
-    let V := complexView W hJ
-    have hc' : IsClosed (V : Set (Pair H)) := hc.preimage (pairEquiv (H := H)).continuous
-    have hG' (g : G) (x : Pair H) (hx : x ∈ V) : pairIso (ρ g) x ∈ V := hG g _ hx
-    rcases h V hc' hG' with hbot | htop
-    · left
-      apply le_antisymm _ bot_le
-      intro p hp
-      have hm : WithLp.toLp 2 p ∈ V := hp
-      have hz : (WithLp.toLp 2 p : Pair H) = 0 := by simpa [hbot] using hm
-      exact WithLp.toLp_injective 2 hz
-    · right
-      apply top_unique
-      intro p _
-      have hp : WithLp.toLp 2 p ∈ V := by simp [htop]
-      exact hp
+    rcases h (complexView W hJ) (hc.preimage (WithLp.prod_continuous_ofLp 2 H H))
+      (fun g x hx => hG g _ hx) with hV | hV
+    · exact .inl <| (Submodule.eq_bot_iff _).2 fun p hp =>
+        WithLp.toLp_injective 2 ((Submodule.eq_bot_iff _).1 hV (.toLp 2 p) hp)
+    · exact .inr <| Submodule.eq_top_iff'.2 fun p => Submodule.eq_top_iff'.1 hV (.toLp 2 p)
 
 end Model
 
@@ -217,74 +136,40 @@ lemma selfAdjoint_scalar {E I : Type*} [NormedAddCommGroup E]
       (∀ i x, x ∈ W → U i x ∈ W) → W = ⊥ ∨ W = ⊤)
     (T : E →L[ℂ] E) (hT : IsSelfAdjoint T) (hcomm : ∀ i, Commute T (U i)) :
     ∃ a : ℝ, T = a • ContinuousLinearMap.id ℂ E := by
-  classical
-  by_cases hex : (spectrum ℝ T).Nonempty
-  · obtain ⟨a, ha⟩ := hex
-    have hsub : spectrum ℝ T ⊆ {a} := by
-      intro b hb
-      by_contra hn
-      have hne : b ≠ a := hn
-      -- Opposite spectral cutoffs give nonzero operators whose product vanishes.
-      let f : ℝ → ℝ := fun x => max 0 (x - (min a b + max a b) / 2)
-      let g : ℝ → ℝ := fun x => max 0 ((min a b + max a b) / 2 - x)
-      have hf : Continuous f := by dsimp [f]; fun_prop
-      have hg : Continuous g := by dsimp [g]; fun_prop
-      have hs : min a b ∈ spectrum ℝ T := by
-        rcases le_total a b with hab | hba
-        · simpa only [min_eq_left hab] using ha
-        · simpa only [min_eq_right hba] using hb
-      have ht : max a b ∈ spectrum ℝ T := by
-        rcases le_total a b with hab | hba
-        · simpa only [max_eq_right hab] using hb
-        · simpa only [max_eq_left hba] using ha
-      have hlt : min a b < max a b := by
-        rcases lt_or_gt_of_ne hne with h | h
-        · simpa only [min_eq_right h.le, max_eq_left h.le]
-        · simpa only [min_eq_left h.le, max_eq_right h.le]
-      have hnon (k : ℝ → ℝ) (hk : Continuous k) (x : ℝ)
-          (hx : x ∈ spectrum ℝ T) (hkx : k x ≠ 0) : cfc k T ≠ 0 := by
-        intro hz
-        have heq : cfc k T = cfc (fun _ : ℝ => 0) T := by simpa using hz
-        exact hkx ((cfc_eq_cfc_iff_eqOn hT hk.continuousOn continuous_const.continuousOn).mp heq hx)
-      have hF : cfc f T ≠ 0 := hnon f hf _ ht (by
-        dsimp [f]
-        have hp : 0 < max a b - (min a b + max a b) / 2 := by linarith
-        rw [max_eq_right hp.le]
-        exact hp.ne')
-      have hG : cfc g T ≠ 0 := hnon g hg _ hs (by
-        dsimp [g]
-        have hp : 0 < (min a b + max a b) / 2 - min a b := by linarith
-        rw [max_eq_right hp.le]
-        exact hp.ne')
-      have hFG : cfc f T * cfc g T = 0 := by
-        rw [← cfc_mul f g T hf.continuousOn hg.continuousOn, ← cfc_const_zero ℝ T]
-        apply cfc_congr
-        intro x _
-        rcases le_total x ((min a b + max a b) / 2) with h | h
-        · simp only [f, max_eq_left (sub_nonpos.mpr h), zero_mul]
-        · simp only [g, max_eq_left (sub_nonpos.mpr h), mul_zero]
-      let W := (cfc f T).ker
-      have hw : ∀ i x, x ∈ W → U i x ∈ W := by
-        intro i x hx
-        change cfc f T x = 0 at hx
+  -- Opposite spectral cutoffs give nonzero operators whose product vanishes.
+  have key : ∀ s ∈ spectrum ℝ T, ∀ t ∈ spectrum ℝ T, ¬ s < t := by
+    intro s hs t ht hlt
+    let f : ℝ → ℝ := fun x => max 0 (x - (s + t) / 2)
+    let g : ℝ → ℝ := fun x => max 0 ((s + t) / 2 - x)
+    have hf : Continuous f := by fun_prop
+    have hg : Continuous g := by fun_prop
+    have hnon (k : ℝ → ℝ) (hk : Continuous k) (x : ℝ) (hx : x ∈ spectrum ℝ T)
+        (hkx : 0 < k x) : cfc k T ≠ 0 := fun hz =>
+      hkx.ne' (eqOn_of_cfc_eq_cfc (hz.trans (cfc_const_zero ℝ T).symm) hk.continuousOn
+        continuousOn_const hT hx)
+    have hFG : cfc f T * cfc g T = 0 := by
+      rw [← cfc_mul f g T hf.continuousOn hg.continuousOn, ← cfc_const_zero ℝ T]
+      apply cfc_congr
+      intro x _
+      simp [f, g, le_total]
+    rcases hirr (cfc f T).ker (cfc f T).isClosed_ker (fun i x (hx : cfc f T x = 0) => by
         change cfc f T (U i x) = 0
         have he := DFunLike.congr_fun ((hcomm i).cfc_real f).eq x
-        simpa only [mul_apply_eq_comp, hx, map_zero] using he
-      rcases hirr W (cfc f T).isClosed_ker hw with h | h
-      · apply hG
-        ext x
-        have hm : cfc g T x ∈ W := by
-          change cfc f T (cfc g T x) = 0
-          simpa only [mul_apply_eq_comp, zero_apply] using DFunLike.congr_fun hFG x
-        simpa [h] using hm
-      · apply hF
-        ext x
-        have hm : x ∈ W := by simp [h]
-        exact hm
-    exact ⟨a, by simpa [Algebra.algebraMap_eq_smul_one, ContinuousLinearMap.one_def] using
-      CFC.eq_algebraMap_of_spectrum_subset_singleton T a hsub hT⟩
-  · have hz : spectrum ℝ T ⊆ {0} := fun _ hx => (hex ⟨_, hx⟩).elim
-    exact ⟨0, by simpa using CFC.eq_zero_of_spectrum_subset_zero T hz hT⟩
+        simpa only [mul_apply_eq_comp, hx, map_zero] using he) with h | h
+    · refine hnon g hg s hs (lt_max_of_lt_right (by linarith))
+        (ContinuousLinearMap.ext fun x => ?_)
+      have hm : cfc g T x ∈ (cfc f T).ker := DFunLike.congr_fun hFG x
+      simpa [h] using hm
+    · exact hnon f hf t ht (lt_max_of_lt_right (by linarith))
+        (ContinuousLinearMap.ext fun x => show x ∈ (cfc f T).ker by simp [h])
+  have hsub : (spectrum ℝ T).Subsingleton := fun a ha b hb => by
+    by_contra hn
+    exact (lt_or_gt_of_ne hn).elim (key a ha b hb) (key b hb a ha)
+  obtain ⟨a, ha⟩ : ∃ a : ℝ, spectrum ℝ T ⊆ {a} := by
+    rcases hsub.eq_empty_or_singleton with h | ⟨a, h⟩
+    exacts [⟨0, by simp [h]⟩, ⟨a, h.le⟩]
+  exact ⟨a, by simpa [Algebra.algebraMap_eq_smul_one, ContinuousLinearMap.one_def] using
+    CFC.eq_algebraMap_of_spectrum_subset_singleton T a ha hT⟩
 
 section Schur
 
@@ -300,58 +185,33 @@ lemma complex_schur (hinv : ∀ g, U g⁻¹ = (U g).symm) :
   constructor
   · intro hirr T hT
     let A (g : G) : E →L[ℂ] E := U g
-    have hcomm (g : G) : Commute T (A g) :=
-      show T * A g = A g * T from ContinuousLinearMap.ext (hT g)
+    have hcomm (g : G) : Commute T (A g) := ContinuousLinearMap.ext (hT g)
     have hadj (g : G) : Commute (star T) (A g) := by
       have h := (hcomm g⁻¹).star_star
-      have he : star (A g⁻¹) = A g := by
-        change ContinuousLinearMap.adjoint (↑(U g⁻¹) : E →L[ℂ] E) = ↑(U g)
-        rw [hinv g, LinearIsometryEquiv.adjoint_eq_symm, LinearIsometryEquiv.symm_symm]
-      exact he ▸ h
-    obtain ⟨a, ha⟩ := selfAdjoint_scalar A hirr (T + star T)
-      (by simp [isSelfAdjoint_iff, add_comm]) (fun g => (hcomm g).add_left (hadj g))
-    obtain ⟨b, hb⟩ := selfAdjoint_scalar A hirr (Complex.I • (T - star T))
-      (by simp [isSelfAdjoint_iff, Complex.conj_I, neg_smul, sub_eq_add_neg, add_comm])
-      (fun g => ((hcomm g).sub_left (hadj g)).smul_left Complex.I)
-    have hi : (-(1 / 2 : ℂ) * Complex.I) * Complex.I = 1 / 2 := by
-      rw [mul_assoc, Complex.I_mul_I, mul_neg_one, neg_neg]
-    have ha' : T + star T = (a : ℂ) • ContinuousLinearMap.id ℂ E := by
-      simpa using ha
-    have hb' : Complex.I • (T - star T) = (b : ℂ) • ContinuousLinearMap.id ℂ E := by
-      simpa using hb
-    refine ⟨(1 / 2 : ℂ) * a + (-(1 / 2 : ℂ) * Complex.I) * b, ?_⟩
-    calc
-      T = (1 / 2 : ℂ) • (T + star T) +
-          (-(1 / 2 : ℂ) * Complex.I) • (Complex.I • (T - star T)) := by
-        rw [smul_smul, hi]
-        module
-      _ = _ := by rw [ha', hb', smul_smul, smul_smul, add_smul]
+      rwa [show star (A g⁻¹) = A g by
+        simp only [A, hinv]
+        exact (U g).symm.adjoint_eq_symm] at h
+    obtain ⟨a, ha⟩ := selfAdjoint_scalar A hirr (ℜ T : E →L[ℂ] E) (ℜ T).2 fun g => by
+      rw [realPart_apply_coe]
+      exact ((hcomm g).add_left (hadj g)).smul_left _
+    obtain ⟨b, hb⟩ := selfAdjoint_scalar A hirr (ℑ T : E →L[ℂ] E) (ℑ T).2 fun g => by
+      rw [imaginaryPart_apply_coe]
+      exact (((hcomm g).sub_left (hadj g)).smul_left _).smul_left _
+    refine ⟨a + b * Complex.I, ?_⟩
+    rw [← realPart_add_I_smul_imaginaryPart T, ha, hb]
+    module
   · intro hscalar W hc hW
     let : CompleteSpace W := hc.completeSpace_coe
-    have hmap (g : G) : W.map (U g).toLinearEquiv.toLinearMap = W := by
-      ext x
-      constructor
-      · rintro ⟨y, hy, rfl⟩
-        exact hW g y hy
-      · intro hx
-        refine ⟨(U g).symm x, ?_, (U g).apply_symm_apply x⟩
-        have hm := hW g⁻¹ x hx
-        rw [hinv g] at hm
-        exact hm
-    have hP (g : G) (x : E) :
-        W.starProjection (U g x) = U g (W.starProjection x) := by
-      have h := Submodule.starProjection_map_apply (U g) W (U g x)
-      simpa only [hmap, LinearIsometryEquiv.symm_apply_apply] using h
-    obtain ⟨c, hp⟩ := hscalar W.starProjection hP
+    have hmap (g : G) : W.map (U g).toLinearEquiv.toLinearMap = W :=
+      le_antisymm (Submodule.map_le_iff_le_comap.2 (hW g)) fun x hx =>
+        ⟨_, hW g⁻¹ x hx, by simp [hinv]⟩
+    obtain ⟨c, hp⟩ := hscalar W.starProjection fun g x => by
+      simpa [hmap] using Submodule.starProjection_map_apply (U g) W (U g x)
     by_cases hz : c = 0
     · left
       simpa [hp, hz] using W.range_starProjection.symm
-    · right
-      apply top_unique
-      intro x _
-      have hx : W.starProjection x ∈ W := W.starProjection_apply_mem x
-      rw [hp, smul_apply, id_apply] at hx
-      simpa [smul_smul, inv_mul_cancel₀ hz] using W.smul_mem c⁻¹ hx
+    · exact .inr <| Submodule.eq_top_iff'.2 fun x =>
+        (W.smul_mem_iff hz).1 (by simpa [hp] using W.starProjection_apply_mem x)
 
 end Schur
 
@@ -363,51 +223,29 @@ lemma commutant_pair {G H : Type*} [Group G] [NormedAddCommGroup H]
       ∃ c : ℝ, T = c • ContinuousLinearMap.id ℝ H) := by
   constructor
   · intro h T hT
-    have he (g : G) (x : Pair H) :
-        pairLift T (pairIso (ρ g) x) = pairIso (ρ g) (pairLift T x) := by
-      simp [hT]
-    obtain ⟨c, hc⟩ := h (pairLift T) he
+    obtain ⟨c, hc⟩ := h (pairLift T) fun g x =>
+      WithLp.ofLp_injective 2 (Prod.ext (hT g _) (hT g _))
     refine ⟨c.re, ContinuousLinearMap.ext fun x => ?_⟩
-    have hx := congrArg WithLp.fst (DFunLike.congr_fun hc (WithLp.toLp 2 (x, 0)))
-    simpa only [pairLift_apply, WithLp.toLp_fst, WithLp.toLp_snd, smul_apply, id_apply, pair_smul,
-      smul_zero, sub_zero] using hx
+    exact (congrArg WithLp.fst (DFunLike.congr_fun hc (.toLp 2 (x, 0)))).trans
+      (show _ = c.re • x by simp [pair_smul])
   · intro h T hT
     -- Complex linearity determines the operator from its first column.
-    let e : Pair H ≃L[ℝ] (H × H) := pairEquiv
-    let C : H →L[ℝ] H × H :=
-      (e : Pair H →L[ℝ] H × H).comp
-        ((T.restrictScalars ℝ).comp ((e.symm : (H × H) →L[ℝ] Pair H).comp (inl ℝ H H)))
-    let A := (fst ℝ H H).comp C
-    let B := (snd ℝ H H).comp C
-    have hA (x : H) : A x = (T (WithLp.toLp 2 (x, 0))).fst := rfl
-    have hB (x : H) : B x = (T (WithLp.toLp 2 (x, 0))).snd := rfl
-    have hcol (g : G) (x : H) :
-        T (WithLp.toLp 2 (ρ g x, 0)) = pairIso (ρ g) (T (WithLp.toLp 2 (x, 0))) := by
-      simpa only [pairIso_apply, WithLp.toLp_fst, WithLp.toLp_snd, map_zero] using
-        hT g (WithLp.toLp 2 (x, 0))
-    have ha (g : G) (x : H) : A (ρ g x) = ρ g (A x) :=
-      by simpa only [hA, pairIso_apply, WithLp.toLp_fst] using congrArg WithLp.fst (hcol g x)
-    have hb (g : G) (x : H) : B (ρ g x) = ρ g (B x) :=
-      by simpa only [hB, pairIso_apply, WithLp.toLp_snd] using congrArg WithLp.snd (hcol g x)
-    obtain ⟨a, ha'⟩ := h A ha
-    obtain ⟨b, hb'⟩ := h B hb
-    have hfirst (x : H) :
-        T (WithLp.toLp 2 (x, 0)) = WithLp.toLp 2 (a • x, b • x) := by
+    let C : H →L[ℝ] Pair H := (T.restrictScalars ℝ).comp
+      ((WithLp.prodContinuousLinearEquiv 2 ℝ H H).symm.toContinuousLinearMap.comp (inl ℝ H H))
+    have hcol (g : G) (x : H) : C (ρ g x) = pairIso (ρ g) (C x) := by
+      simpa [C] using hT g (.toLp 2 (x, 0))
+    obtain ⟨a, ha⟩ := h ((WithLp.fstL 2 ℝ H H).comp C) fun g x => congrArg WithLp.fst (hcol g x)
+    obtain ⟨b, hb⟩ := h ((WithLp.sndL 2 ℝ H H).comp C) fun g x => congrArg WithLp.snd (hcol g x)
+    have hfirst (x : H) : T (.toLp 2 (x, 0)) = (⟨a, b⟩ : ℂ) • .toLp 2 (x, 0) := by
       apply WithLp.ofLp_injective
-      exact Prod.ext (DFunLike.congr_fun ha' x) (DFunLike.congr_fun hb' x)
+      apply Prod.ext <;> simp [pair_smul]
+      exacts [DFunLike.congr_fun ha x, DFunLike.congr_fun hb x]
     refine ⟨⟨a, b⟩, ContinuousLinearMap.ext fun p => ?_⟩
+    have hp : p = .toLp 2 (p.fst, 0) + Complex.I • .toLp 2 (p.snd, 0) :=
+      WithLp.ofLp_injective 2 (by simp [pair_I]; rfl)
     change T p = (⟨a, b⟩ : ℂ) • p
-    have hp : p = WithLp.toLp 2 (p.fst, 0) + Complex.I • WithLp.toLp 2 (p.snd, 0) := by
-      rw [pair_I]
-      apply WithLp.ofLp_injective
-      simpa using (Prod.eta (WithLp.ofLp p)).symm
-    calc
-      T p = T (WithLp.toLp 2 (p.fst, 0) + Complex.I • WithLp.toLp 2 (p.snd, 0)) :=
-        congrArg T hp
-      _ = _ := by
-        rw [map_add, map_smul, hfirst, hfirst, pair_I, pair_smul]
-        apply WithLp.ofLp_injective
-        simp [sub_eq_add_neg]
+    conv_lhs => rw [hp]
+    rw [map_add, map_smul, hfirst, hfirst, smul_comm, ← smul_add, ← hp]
 
 end OMA.Mo203584
 
@@ -415,4 +253,4 @@ theorem OMA.solution : type_of% @OMA.S_mo_203584.main := by
   intro G H _ _ _ _ ρ _
   exact (OMA.Mo203584.irreducible_pair ρ).trans
     ((OMA.Mo203584.complex_schur (fun g => OMA.Mo203584.pairIso (ρ g))
-      (OMA.Mo203584.pairIso_inv ρ)).trans (OMA.Mo203584.commutant_pair ρ))
+      fun g => by rw [map_inv]; rfl).trans (OMA.Mo203584.commutant_pair ρ))
