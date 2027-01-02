@@ -7,82 +7,37 @@ import OMAReductions.R_arxiv_2301_09804_R2
 -- Then f(n)^(1/n) = exp (-(u n / n)) tends to L = exp (-lim), so L > 0, and
 -- lim ≤ u n / n gives f n ≤ L ^ n.
 
-open Filter Topology
-
+open Filter in
 theorem OMA.solution : OMA.R_arxiv_2301_09804_R2.H1 := by
-  intro f M hf1 hmul hM
-  have hge : ∀ n, 1 ≤ n → 1 ≤ f n := by
-    intro n hn
-    induction n with
-    | zero => omega
-    | succ k ih =>
-      rcases Nat.eq_zero_or_pos k with rfl | hk
-      · simpa using hf1
-      · calc 1 = 1 * 1 := rfl
-          _ ≤ f k * f 1 := Nat.mul_le_mul (ih hk) hf1
-          _ ≤ f (k + 1) := hmul k 1
-  have hf0 : f 0 ≤ 1 := by
-    have h := hmul 0 1
-    simp only [zero_add] at h
-    nlinarith
-  have hM1 : 1 ≤ M := by
-    have := hM 1
-    rw [pow_one] at this
-    omega
-  set u : ℕ → ℝ := fun n => -Real.log (f n) with hu
-  have hsub : Subadditive u := by
+  intro f M hf1 hmul hM L
+  have hpos : ∀ n, 1 ≤ n → (0 : ℝ) < f n := fun n hn => Nat.cast_pos.2 <|
+    Nat.le_induction hf1 (fun k _ ih => (Nat.mul_pos ih hf1).trans_le (hmul k 1)) n hn
+  have h0 : Real.log (f 0) = 0 := by
+    have : f 0 ≤ 1 := by simpa using hM 0
+    interval_cases h : f 0 <;> simp
+  have hsub : Subadditive fun n => -Real.log (f n) := by
     intro m n
-    simp only [hu]
-    have hl0 : Real.log (f 0) ≤ 0 :=
-      Real.log_nonpos (by positivity) (by exact_mod_cast hf0)
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp only [zero_add]; linarith
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp only [add_zero]; linarith
-    have hpm : (0 : ℝ) < f m := by exact_mod_cast (hge m hm)
-    have hpn : (0 : ℝ) < f n := by exact_mod_cast (hge n hn)
-    have hle : Real.log ((f m : ℝ) * f n) ≤ Real.log (f (m + n)) :=
-      Real.log_le_log (by positivity) (by exact_mod_cast hmul m n)
-    rw [Real.log_mul hpm.ne' hpn.ne'] at hle
-    linarith
-  have hbdd : BddBelow (Set.range fun n => u n / n) := by
-    refine ⟨-Real.log M, ?_⟩
-    rintro _ ⟨n, rfl⟩
-    have hlogM : 0 ≤ Real.log M := Real.log_nonneg (by exact_mod_cast hM1)
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp only [Nat.cast_zero, div_zero]; linarith
-    have hpn : (0 : ℝ) < f n := by exact_mod_cast (hge n hn)
-    have hlog : Real.log (f n) ≤ n * Real.log M := by
-      rw [← Real.log_pow]
-      exact Real.log_le_log hpn (by exact_mod_cast hM n)
-    have hnpos : (0 : ℝ) < n := by exact_mod_cast hn
-    simp only [hu]
-    rw [le_div_iff₀ hnpos]
-    linarith
-  have htend := hsub.tendsto_lim hbdd
-  have hconv : Tendsto (fun n : ℕ => (f n : ℝ) ^ ((1 : ℝ) / (n : ℝ))) atTop
-      (𝓝 (Real.exp (-hsub.lim))) := by
-    have h2 : Tendsto (fun n : ℕ => Real.exp (-(u n / n))) atTop
-        (𝓝 (Real.exp (-hsub.lim))) :=
-      (Real.continuous_exp.tendsto _).comp htend.neg
-    refine h2.congr' ?_
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    have hpn : (0 : ℝ) < f n := by exact_mod_cast (hge n hn)
-    simp only [hu]
-    rw [Real.rpow_def_of_pos hpn]
-    congr 1
-    ring
-  have hL := hconv.limUnder_eq
-  show 0 < limUnder atTop (fun n : ℕ => (f n : ℝ) ^ ((1 : ℝ) / (n : ℝ))) ∧
-    ∀ n, (f n : ℝ) ≤ (limUnder atTop (fun n : ℕ => (f n : ℝ) ^ ((1 : ℝ) / (n : ℝ)))) ^ n
-  rw [hL]
-  refine ⟨Real.exp_pos _, fun n => ?_⟩
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [pow_zero]; exact_mod_cast hf0
-  have hpn : (0 : ℝ) < f n := by exact_mod_cast (hge n hn)
-  have hnpos : (0 : ℝ) < n := by exact_mod_cast hn
-  have hl := hsub.lim_le_div hbdd (Nat.pos_iff_ne_zero.mp hn)
-  simp only [hu] at hl
-  rw [le_div_iff₀ hnpos] at hl
-  rw [← Real.exp_nat_mul]
-  exact (Real.log_le_iff_le_exp hpn).mp (by linarith)
+    rcases m.eq_zero_or_pos with rfl | hm
+    · simp [h0]
+    rcases n.eq_zero_or_pos with rfl | hn
+    · simp [h0]
+    dsimp only
+    rw [← neg_add, neg_le_neg_iff, ← Real.log_mul (hpos m hm).ne' (hpos n hn).ne']
+    exact Real.log_le_log (mul_pos (hpos m hm) (hpos n hn)) (mod_cast hmul m n)
+  have hbdd : BddBelow (Set.range fun n : ℕ => -Real.log (f n) / n) := by
+    refine (isBoundedUnder_of_eventually_ge (a := -Real.log M) <|
+      (eventually_gt_atTop 0).mono fun n hn => ?_).bddBelow_range
+    rw [neg_div, neg_le_neg_iff, div_le_iff₀' (Nat.cast_pos.2 hn), ← Real.log_pow]
+    exact Real.log_le_log (hpos n hn) (mod_cast hM n)
+  rw [show L = Real.exp (-hsub.lim) from Tendsto.limUnder_eq ?_]
+  · refine ⟨Real.exp_pos _, fun n => ?_⟩
+    rcases n.eq_zero_or_pos with rfl | hn
+    · simpa using hM 0
+    have := (le_div_iff₀' (Nat.cast_pos.2 hn)).1 (hsub.lim_le_div hbdd hn.ne')
+    rw [← Real.exp_nat_mul]
+    exact Real.le_exp_of_log_le (by linarith)
+  refine (hsub.tendsto_lim hbdd).neg.rexp.congr' ?_
+  filter_upwards [eventually_gt_atTop 0] with n hn
+  rw [Real.rpow_def_of_pos (hpos n hn)]
+  congr 1
+  ring
